@@ -48,11 +48,22 @@ Trained **100% exclusively on public, citable benchmarks** (22,667 verified outc
 
 | Metric | Result |
 | --- | --- |
+| SWE-bench Verified + Multilingual Verified Cascade (5-fold unseen repos, `n=796`) | **`81.0%` pass at `$0.200/task`** vs. best single model (`74.6%` at `$0.355`) & `claude-4-6-opus` (`74.1%` at `$0.596`, **3.0x cheaper**) |
+| Joint 3-Family Out-of-Fold Calibration (`n=22,027` unseen-repo outcomes) | `P(clean pass) ECE = 0.0383`; `P(silent flaw \| fail) ECE = 0.0574` (`n=10,057`) |
 | `int8` quantization AUC delta vs `f64` | `0.0000` (lossless) |
 | Terminal-Bench 2.0 unseen-task generalization | `PassAUC = 0.6949`, `DiffAUC = 0.6392`, `ECE = 0.0441` |
-| Real 3-class `SilentFlaw \| Fail` (unseen repos) | `AUC = 0.6525`, `ECE = 0.0502` |
-| 10-Lab Leave-One-Lab-Out CAT (12 probes) | `24.2% -> 6.8%` calibration error |
+| Leave-One-Lab-Out CAT Convergence (`K=0 -> 12` probes, unseen repos) | `23.5% -> 9.6%` MAE across 34 arms / 11 labs (`24.2% -> 6.8%` in joint equated eval) |
 | Adversarial unknown-lab dark horse (`$0.05`) vs lemon (`$3.00`) | Dark horse `100%` promoted; lemon `0%` admitted |
+
+### Benchmark Comparison Charts (100% Public, Out-of-Fold Unseen Repos)
+
+Reproducible directly from `router-core.wasm` + cached public benchmarks via `node train/generate-charts.mjs`:
+
+![CDE-Cortex-1 Cost vs. Pass Rate Pareto Frontier](charts/pareto-cost-quality.svg)
+
+![Out-of-Fold Calibration Reliability Curve](charts/calibration-reliability.svg)
+
+![Leave-One-Lab-Out CAT Convergence](charts/cat-lolo-convergence.svg)
 
 ## Usage
 

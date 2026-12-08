@@ -1,0 +1,268 @@
+{
+  "encoderId": "coding-agent-v1-public-2026-r2",
+  "pareto": {
+    "nTasks": 796,
+    "models": [
+      {
+        "arm": "openai/gpt-5-mini",
+        "short": "gpt-5-mini",
+        "passRate": 0.49874371859296485,
+        "avgCost": 0.04898249007537688
+      },
+      {
+        "arm": "minimax/minimax-2-5",
+        "short": "minimax-2-5",
+        "passRate": 0.7311557788944724,
+        "avgCost": 0.08373848555527641
+      },
+      {
+        "arm": "anthropic/claude-4-5-haiku",
+        "short": "claude-4-5-haiku",
+        "passRate": 0.6582914572864321,
+        "avgCost": 0.35003867525125637
+      },
+      {
+        "arm": "moonshot/kimi-k2-5",
+        "short": "kimi-k2-5",
+        "passRate": 0.6947236180904522,
+        "avgCost": 0.3519389083065326
+      },
+      {
+        "arm": "google/gemini-3-flash",
+        "short": "gemini-3-flash",
+        "passRate": 0.7462311557788944,
+        "avgCost": 0.3548201273241209
+      },
+      {
+        "arm": "deepseek/deepseek-3-2",
+        "short": "deepseek-3-2",
+        "passRate": 0.657035175879397,
+        "avgCost": 0.42432092016331713
+      },
+      {
+        "arm": "openai/gpt-5-2",
+        "short": "gpt-5-2",
+        "passRate": 0.7047738693467337,
+        "avgCost": 0.49878258385678415
+      },
+      {
+        "arm": "zhipu/glm-5",
+        "short": "glm-5",
+        "passRate": 0.7160804020100503,
+        "avgCost": 0.5761188820226134
+      },
+      {
+        "arm": "anthropic/claude-4-6-opus",
+        "short": "claude-4-6-opus",
+        "passRate": 0.7412060301507538,
+        "avgCost": 0.59560645508794
+      },
+      {
+        "arm": "anthropic/claude-4-5-sonnet",
+        "short": "claude-4-5-sonnet",
+        "passRate": 0.6972361809045227,
+        "avgCost": 0.6637696330402013
+      },
+      {
+        "arm": "anthropic/claude-4-5-opus",
+        "short": "claude-4-5-opus",
+        "passRate": 0.7449748743718593,
+        "avgCost": 0.7861320493090458
+      }
+    ],
+    "directCurve": [
+      {
+        "lambdaCost": 10,
+        "passRate": 0.49874371859296485,
+        "avgCost": 0.04898249007537688,
+        "cascadeRate": 0
+      },
+      {
+        "lambdaCost": 4,
+        "passRate": 0.7311557788944724,
+        "avgCost": 0.08373848555527641,
+        "cascadeRate": 0
+      },
+      {
+        "lambdaCost": 0.1,
+        "passRate": 0.7349246231155779,
+        "avgCost": 0.14019995114572856,
+        "cascadeRate": 0
+      },
+      {
+        "lambdaCost": 0.05,
+        "passRate": 0.7386934673366834,
+        "avgCost": 0.24604322673618123,
+        "cascadeRate": 0
+      }
+    ],
+    "cascadeCurve": [
+      {
+        "lambdaCost": 6,
+        "passRate": 0.6859296482412061,
+        "avgCost": 0.08461656588944727,
+        "cascadeRate": 0.2776381909547739
+      },
+      {
+        "lambdaCost": 4,
+        "passRate": 0.7474874371859297,
+        "avgCost": 0.094077306701005,
+        "cascadeRate": 0.6030150753768844
+      },
+      {
+        "lambdaCost": 2.5,
+        "passRate": 0.7512562814070352,
+        "avgCost": 0.09807499418844216,
+        "cascadeRate": 0.7261306532663316
+      },
+      {
+        "lambdaCost": 1.5,
+        "passRate": 0.7738693467336684,
+        "avgCost": 0.14745514799246234,
+        "cascadeRate": 0.9560301507537688
+      },
+      {
+        "lambdaCost": 0.35,
+        "passRate": 0.8090452261306532,
+        "avgCost": 0.19509520194974886,
+        "cascadeRate": 1
+      },
+      {
+        "lambdaCost": 0.1,
+        "passRate": 0.8103015075376885,
+        "avgCost": 0.19991404498994989,
+        "cascadeRate": 1
+      }
+    ],
+    "bestSingle": {
+      "arm": "google/gemini-3-flash",
+      "short": "gemini-3-flash",
+      "passRate": 0.7462311557788944,
+      "avgCost": 0.3548201273241209
+    },
+    "bestCascade": {
+      "lambdaCost": 0.1,
+      "passRate": 0.8103015075376885,
+      "avgCost": 0.19991404498994989,
+      "cascadeRate": 1
+    }
+  },
+  "calClean": {
+    "ece": 0.0382950039757698,
+    "n": 22027,
+    "bins": [
+      {
+        "n": 7326,
+        "meanPred": 0.06166427718472638,
+        "obsRate": 0.057057057057057055
+      },
+      {
+        "n": 2461,
+        "meanPred": 0.17091562939370897,
+        "obsRate": 0.2572125152377083
+      },
+      {
+        "n": 504,
+        "meanPred": 0.2925618376000684,
+        "obsRate": 0.5138888888888888
+      },
+      {
+        "n": 779,
+        "meanPred": 0.447484640370921,
+        "obsRate": 0.5943517329910141
+      },
+      {
+        "n": 1265,
+        "meanPred": 0.581668853002472,
+        "obsRate": 0.5715415019762846
+      },
+      {
+        "n": 6577,
+        "meanPred": 0.692349204898288,
+        "obsRate": 0.6895240991333434
+      },
+      {
+        "n": 2365,
+        "meanPred": 0.7943274012221617,
+        "obsRate": 0.677801268498943
+      },
+      {
+        "n": 750,
+        "meanPred": 0.9152806657355945,
+        "obsRate": 0.8293333333333334
+      }
+    ]
+  },
+  "calSilent": {
+    "ece": 0.05735252902978121,
+    "n": 10057,
+    "bins": [
+      {
+        "n": 106,
+        "meanPred": 0.30848843360747774,
+        "obsRate": 0.3018867924528302
+      },
+      {
+        "n": 1274,
+        "meanPred": 0.4447447623094336,
+        "obsRate": 0.532967032967033
+      },
+      {
+        "n": 3834,
+        "meanPred": 0.5965840655781439,
+        "obsRate": 0.6562336984872196
+      },
+      {
+        "n": 4355,
+        "meanPred": 0.7365027836692785,
+        "obsRate": 0.7272101033295063
+      },
+      {
+        "n": 488,
+        "meanPred": 0.8801908242197369,
+        "obsRate": 0.48155737704918034
+      }
+    ]
+  },
+  "catData": {
+    "labsEvaluated": 11,
+    "armsEvaluated": 34,
+    "points": [
+      {
+        "k": 0,
+        "catErr": 0.23487960716457612,
+        "randErr": 0.23487960716457612
+      },
+      {
+        "k": 2,
+        "catErr": 0.2792076251149886,
+        "randErr": 0.1828908414421046
+      },
+      {
+        "k": 4,
+        "catErr": 0.21120379175290654,
+        "randErr": 0.15673428209866885
+      },
+      {
+        "k": 6,
+        "catErr": 0.17486950932864728,
+        "randErr": 0.1314746026837097
+      },
+      {
+        "k": 8,
+        "catErr": 0.12801974720304524,
+        "randErr": 0.12204767457716041
+      },
+      {
+        "k": 10,
+        "catErr": 0.10813525645341435,
+        "randErr": 0.11170682977488824
+      },
+      {
+        "k": 12,
+        "catErr": 0.09567430644556185,
+        "randErr": 0.10052990431060761
+      }
+    ]
+  }
+}
