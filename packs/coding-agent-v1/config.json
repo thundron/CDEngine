@@ -1,0 +1,332 @@
+{
+  "model_type": "cdengine_bayesian_mirt",
+  "schemaVersion": 1,
+  "packId": "coding-agent-v1",
+  "encoderId": "coding-agent-v1-public-2026",
+  "provenance": "100% public benchmarks (SWE-bench Verified+Multilingual, Terminal-Bench 2.0, Multi-SWE-bench); zero private or personal data",
+  "axes": [
+    "reasoning_depth",
+    "systems_unsafe",
+    "concurrency_state",
+    "multi_file_coupling",
+    "repo_nav_scale",
+    "tool_discipline",
+    "spec_ambiguity",
+    "algo_math_gpu",
+    "lang_rust_zig",
+    "lang_c_cpp_asm",
+    "lang_ts_js",
+    "lang_python",
+    "read_only_recon",
+    "mechanical_ops",
+    "verifier_weakness",
+    "retry_hardness"
+  ],
+  "dimensions": {
+    "d": 16,
+    "dSilent": 8,
+    "structuredCount": 32,
+    "hashBuckets": 2048
+  },
+  "difficulty": {
+    "bias": -0.37235,
+    "textScale": 0.000089
+  },
+  "silentFlaw": {
+    "axisIndices": [
+      0,
+      1,
+      2,
+      3,
+      5,
+      6,
+      7,
+      14
+    ],
+    "bias": 0,
+    "kappaVerifier": 2.4
+  },
+  "resourceBase": {
+    "baseLogInTokens": 10.59663,
+    "baseLogOutTokens": 8.29405,
+    "baseLogCacheTokens": 11.69525,
+    "baseLogWallMs": 10.71442
+  },
+  "effortShifts": {
+    "off": {
+      "delta": -0.35,
+      "varAdd": 0.35
+    },
+    "minimal": {
+      "delta": -0.25,
+      "varAdd": 0.3
+    },
+    "low": {
+      "delta": -0.18,
+      "varAdd": 0.22
+    },
+    "medium": {
+      "delta": 0,
+      "varAdd": 0.18
+    },
+    "high": {
+      "delta": 0.22,
+      "varAdd": 0.22
+    },
+    "xhigh": {
+      "delta": 0.32,
+      "varAdd": 0.3
+    },
+    "max": {
+      "delta": 0.35,
+      "varAdd": 0.35
+    }
+  },
+  "resourceOffsets": {
+    "in": 0,
+    "out": 0,
+    "cache": 0,
+    "wall": 0
+  },
+  "policyDefaults": {
+    "lambdaCost": 1,
+    "lambdaTimePerMin": 0.15,
+    "verifierEscapeRate": 0.03,
+    "driftStaleDays": 30,
+    "driftVarPer30d": 0.15
+  },
+  "arms": [
+    {
+      "key": "anthropic/claude-3-5-sonnet:medium",
+      "provider": "anthropic",
+      "model": "claude-3-5-sonnet",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "anthropic/claude-3.7-sonnet:medium",
+      "provider": "anthropic",
+      "model": "claude-3.7-sonnet",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "anthropic/claude-haiku-4-5:medium",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 800
+    },
+    {
+      "key": "anthropic/claude-opus-4-5:medium",
+      "provider": "anthropic",
+      "model": "claude-opus-4-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 889
+    },
+    {
+      "key": "anthropic/claude-opus-4-6:medium",
+      "provider": "anthropic",
+      "model": "claude-opus-4-6",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 1423
+    },
+    {
+      "key": "anthropic/claude-sonnet-4-5:medium",
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 800
+    },
+    {
+      "key": "bytedance/doubao-1.5-pro:medium",
+      "provider": "bytedance",
+      "model": "doubao-1.5-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "bytedance/doubao-1.5-thinking:medium",
+      "provider": "bytedance",
+      "model": "doubao-1.5-thinking",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "deepseek/deepseek-r1:medium",
+      "provider": "deepseek",
+      "model": "deepseek-r1",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "deepseek/deepseek-v3.2:medium",
+      "provider": "deepseek",
+      "model": "deepseek-v3.2",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 1242
+    },
+    {
+      "key": "deepseek/deepseek-v3:medium",
+      "provider": "deepseek",
+      "model": "deepseek-v3",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "google/gemini-2.5-pro:medium",
+      "provider": "google",
+      "model": "gemini-2.5-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "google/gemini-3-flash:medium",
+      "provider": "google",
+      "model": "gemini-3-flash",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 800
+    },
+    {
+      "key": "google/gemini-3-pro:medium",
+      "provider": "google",
+      "model": "gemini-3-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 300
+    },
+    {
+      "key": "google/gemini-3.1-pro-preview:medium",
+      "provider": "google",
+      "model": "gemini-3.1-pro-preview",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 444
+    },
+    {
+      "key": "meta/llama-4-maverick:medium",
+      "provider": "meta",
+      "model": "llama-4-maverick",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "minimax/minimax-m2.5:medium",
+      "provider": "minimax",
+      "model": "minimax-m2.5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 1234
+    },
+    {
+      "key": "moonshot/kimi-k2.5:medium",
+      "provider": "moonshot",
+      "model": "kimi-k2.5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 1231
+    },
+    {
+      "key": "openai/gpt-4o-1120:medium",
+      "provider": "openai",
+      "model": "gpt-4o-1120",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "openai/gpt-5-mini:medium",
+      "provider": "openai",
+      "model": "gpt-5-mini",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 800
+    },
+    {
+      "key": "openai/gpt-5.2-codex:medium",
+      "provider": "openai",
+      "model": "gpt-5.2-codex",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 300
+    },
+    {
+      "key": "openai/gpt-5.2:medium",
+      "provider": "openai",
+      "model": "gpt-5.2",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 887
+    },
+    {
+      "key": "openai/gpt-5.3-codex:medium",
+      "provider": "openai",
+      "model": "gpt-5.3-codex",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 529
+    },
+    {
+      "key": "openai/gpt-5.4:medium",
+      "provider": "openai",
+      "model": "gpt-5.4",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 445
+    },
+    {
+      "key": "openai/openai-o1:medium",
+      "provider": "openai",
+      "model": "openai-o1",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "openai/openai-o3-mini-high:medium",
+      "provider": "openai",
+      "model": "openai-o3-mini-high",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "qwen/qwen2.5-72b-instruct:medium",
+      "provider": "qwen",
+      "model": "qwen2.5-72b-instruct",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 741
+    },
+    {
+      "key": "zhipu/glm-4.7:medium",
+      "provider": "zhipu",
+      "model": "glm-4.7",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 423
+    },
+    {
+      "key": "zhipu/glm-5:medium",
+      "provider": "zhipu",
+      "model": "glm-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 1228
+    }
+  ]
+}

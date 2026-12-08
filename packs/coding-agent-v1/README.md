@@ -1,0 +1,79 @@
+---
+license: mit
+library_name: cdengine
+tags:
+  - safetensors
+  - routing
+  - bayesian-irt
+  - llm-router
+  - agent-routing
+  - calibration
+  - zig
+  - wasm
+---
+
+# CDEngine — `coding-agent-v1` Pack
+
+First published domain pack of **CDEngine (Calibrated Decision Engine)** — a tiny, open-world Bayesian Multidimensional Item Response Theory (MIRT) decision & calibration engine.
+
+This pack ships in **both** native Hugging Face binary **`.safetensors`** format (`model.safetensors` + `config.json`, ~105 KB) and portable zero-dependency **WebAssembly + JSON** (`router-core.wasm` 14.5 KB + `router-encoder.json` + `router-arms.json`) so it runs identically in Python ML stacks, Node.js, browsers, Cloudflare Workers, or embedded C/Rust/Zig binaries.
+
+## Model Summary
+
+$$\mathrm{logit}\,P(\text{clean pass} \mid x, a) = \alpha_a + \theta_a^\top \phi(x) - b(x)$$
+
+- **Open-world capability model:** Any unseen model from any unseen lab starts on a price-blind, lab-blind hierarchical neutral prior (`var(alpha) = 2.25`, `var(theta) = 0.12`) and calibrates in 8–15 D-optimal adaptive probes (CAT).
+- **3-class risk awareness:** Explicit `clean_pass`, `honest_fail`, and conditional `silent_flaw` posteriors drive hard safety vetoes, fail-closed abstention (`abstain_or_split`), and verified two-stage cascades.
+- **4-Channel Unlimited-Context Digest:** Linear-time ($O(L)$) feature extraction across brief/risk contract, bounded static codebase digest, $O(1)$ streaming session counters, and two-phase `recon_then_reroute` — avoiding the transformer context wall.
+
+## Files Included
+
+| File | Purpose |
+| --- | --- |
+| `model.safetensors` | Native Safetensors v1 packed weights (`17` tensors: `F64` + `I8`, 29 calibrated public arms across 10 labs) |
+| `config.json` | Pack schema, axis names, scalar biases, arm index metadata, and policy defaults |
+| `router-core.wasm` | Zero-import `wasm32-freestanding` Zig 0.17.1 inference & Laplace/CAT core (14.5 KB) |
+| `router-encoder.json` / `router-arms.json` | Portable JSON twin for JS/WASM/browser runtimes |
+| `reference_loader.py` | Pure Python stdlib loader (loads `model.safetensors` or JSON, matches WASM within `1e-12`) |
+
+## Provenance & Privacy
+
+Trained **100% exclusively on public, citable benchmarks** (22,667 verified outcomes across 1,630 tasks and 10 labs: `SWE-bench Verified`, `SWE-bench Multilingual`, `Terminal-Bench 2.0`, and `Multi-SWE-bench`). Zero private, personal, or proprietary data is included.
+
+## Verified Unseen-Repo / Unseen-Lab Metrics
+
+| Metric | Result |
+| --- | --- |
+| `int8` quantization AUC delta vs `f64` | `0.0000` (lossless) |
+| Terminal-Bench 2.0 unseen-task generalization | `PassAUC = 0.6949`, `DiffAUC = 0.6392`, `ECE = 0.0441` |
+| Real 3-class `SilentFlaw \| Fail` (unseen repos) | `AUC = 0.6525`, `ECE = 0.0502` |
+| 10-Lab Leave-One-Lab-Out CAT (12 probes) | `24.2% -> 6.8%` calibration error |
+| Adversarial unknown-lab dark horse (`$0.05`) vs lemon (`$3.00`) | Dark horse `100%` promoted; lemon `0%` admitted |
+
+## Usage
+
+### Pure Python (`model.safetensors`, zero pip installs required)
+
+```python
+from reference_loader import BayesianIrtRouter
+
+router = BayesianIrtRouter.from_safetensors(".")
+for row in router.rank_arms("Fix unsafe raw pointer aliasing bug in src/ring.rs")[:5]:
+    print(row["arm"], f"pPred={row['pPred']:.2f}", f"pLCB={row['pLcb']:.2f}")
+```
+
+### Standard `safetensors` Library Inspection
+
+```python
+from safetensors import safe_open
+
+with safe_open("model.safetensors", framework="numpy") as f:
+    print("Metadata:", f.metadata())
+    for k in f.keys():
+        t = f.get_tensor(k)
+        print(f"  {k:<32} shape={t.shape} dtype={t.dtype}")
+```
+
+### License
+
+MIT
