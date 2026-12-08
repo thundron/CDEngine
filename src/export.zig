@@ -1,8 +1,9 @@
-//! Public-only v1 artifact exporter for the universal Bayesian IRT router.
+//! Public-only v1 artifact exporter (`r3`) for the universal Bayesian IRT router.
 //! Zero runtime or framework-specific dependencies: reads ONLY public benchmark
-//! caches (`./.cache/{swebench,tb2,msb}-{tasks,outcomes}.jsonl`), trains the
-//! 16-axis interpretable + sparse-hashed MIRT encoder, real 3-class silent-flaw
-//! head, and equated 10-lab arm posteriors, and emits:
+//! caches (`./.cache/{swebench,tb2,msb,swe-rebench,longtail,lhtb}-{tasks,outcomes}.jsonl`),
+//! trains the 16-axis interpretable + sparse-hashed MIRT encoder with task-equalized
+//! Adam optimization, learned 3-class silent-flaw head, and equated 14-lab frontier arm
+//! posteriors, and emits:
 //!   - `<out_dir>/router-encoder.json`
 //!   - `<out_dir>/router-arms.json`
 
@@ -22,10 +23,14 @@ const D_SILENT: usize = 8;
 const DS1: usize = D_SILENT + 1;
 const SULEN: usize = math.upperLen(DS1);
 const ACTIVE_TEXT_AXES: usize = 8;
+const N_FAMILIES: usize = 8;
 
-const PRIOR_ALPHA_VAR: f64 = 2.25;
-const PRIOR_AXIS_VAR: f64 = 0.03;
-const SILENT_ALPHA_VAR: f64 = 0.55;
+const PRIOR_ALPHA_VAR: f64 = 1.50;
+const PRIOR_AXIS_VARS = [D]f64{
+    0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
+    0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.02, 0.02,
+};
+const SILENT_ALPHA_VAR: f64 = 0.85;
 const SILENT_AXIS_VAR: f64 = 0.03;
 
 const AXIS_NAMES = [D][]const u8{
@@ -41,8 +46,8 @@ const AXIS_NAMES = [D][]const u8{
     "lang_c_cpp_asm",
     "lang_ts_js",
     "lang_python",
-    "read_only_recon",
-    "mechanical_ops",
+    "lang_go_shell",
+    "lang_jvm",
     "verifier_weakness",
     "retry_hardness",
 };
@@ -101,6 +106,7 @@ const Obs = struct {
     arm_idx: usize,
     scaffold_idx: usize,
     resolved: f64,
+    inv_runs: f64,
     kind: OutcomeKind,
     cost_usd: f64,
 };
@@ -126,7 +132,17 @@ fn containsAnyCi(haystack: []const u8, needles: []const []const u8) f64 {
     return 0.0;
 }
 
-/// Exact 32-feature schema matching SPEC.md §3.2 and pi-router-features.cjs.
+fn eqlIgnoreCaseAscii(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |ca, cb| {
+        const la = if (ca >= 'A' and ca <= 'Z') ca + 32 else ca;
+        const lb = if (cb >= 'A' and cb <= 'Z') cb + 32 else cb;
+        if (la != lb) return false;
+    }
+    return true;
+}
+
+/// Exact 32-feature schema matching SPEC.md §3.2 and pi-router-features.cjs (r3).
 fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     var f: [N_STRUCT]f64 = @splat(0.0);
     const capped = if (text.len > hash.MAX_BRIEF_BYTES) text[0..hash.MAX_BRIEF_BYTES] else text;
@@ -169,7 +185,6 @@ fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     const paths_capped = @min(path_tokens, 64);
 
     // Channel 1: Action / Risk / Brief Structure (0..17)
-    // Public coding-benchmark tasks are reversible isolated-container edits with hidden test verifiers.
     f[0] = 0.0; // read_only
     f[1] = 1.0; // reversible_write
     f[2] = 0.0; // irreversible_or_shell
@@ -184,28 +199,29 @@ fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     f[11] = containsAnyCi(capped, &.{ "wgsl", "cuda", "spir-v", "shader", "kernel", "simd", "avx", "fft", "matrix", "tensor", "algorithm", "complexity", "optimize" });
     f[12] = containsAnyCi(capped, &.{ "auth", "crypto", "cipher", "sandbox", "permission", "privilege", "inject", "escape", "vulnerability", "sanitize", "certificate" });
     f[13] = containsAnyCi(capped, &.{ "parser", "parse", "ast", "generic", "template", "compiler", "macro", "schema", "typecheck", "typeerror" });
-    f[14] = containsAnyCi(capped, &.{ "poll", "wait for", "watch", "ci status", "tail ", "rename", "format", "lint", "boilerplate" });
+    // r3: strictly unambiguous mechanical chore phrases (never bare "format", "watch", "poll", "rename", "lint")
+    f[14] = containsAnyCi(capped, &.{ "ci status", "tail log", "wait for ci", "poll status", "boilerplate", "normalize csv", ".env.example", "run formatter", "auto-format" });
     f[15] = containsAnyCi(capped, &.{ "find all callers", "trace ", "summarize", "inspect", "explain", "where is", "audit" });
     const amb_kw = containsAnyCi(capped, &.{ "redesign", "architect", "architecture", "improve", "refactor the", "best approach", "strategy" });
     const raw_amb = 0.5 * amb_kw + (if (paths_capped == 0) @as(f64, 0.35) else 0.0) + (if (checklist == 0 and code_blocks == 0 and capped.len < 180) @as(f64, 0.25) else 0.0);
     f[16] = @min(1.0, raw_amb);
     f[17] = 0.0; // priorFailedCount
 
-    // Channel 2 (18..22): unavailable in prose-only benchmarks -> 0; domain-invariant std=1 preserves runtime signal
-    f[22] = 1.0; // hasTests in public benchmark repos
+    // Channel 2 (18..22)
+    f[22] = 1.0; // hasTests
 
-    // Language one-hot (23..28)
-    if (std.mem.eql(u8, lang, "rust") or std.mem.eql(u8, lang, "zig")) {
+    // Language one-hot (23..28): 6 major language clusters
+    if (eqlIgnoreCaseAscii(lang, "rust") or eqlIgnoreCaseAscii(lang, "zig")) {
         f[23] = 1.0;
-    } else if (std.mem.eql(u8, lang, "c") or std.mem.eql(u8, lang, "cpp")) {
+    } else if (eqlIgnoreCaseAscii(lang, "c") or eqlIgnoreCaseAscii(lang, "cpp")) {
         f[24] = 1.0;
-    } else if (std.mem.eql(u8, lang, "typescript") or std.mem.eql(u8, lang, "javascript")) {
+    } else if (eqlIgnoreCaseAscii(lang, "typescript") or eqlIgnoreCaseAscii(lang, "javascript")) {
         f[25] = 1.0;
-    } else if (std.mem.eql(u8, lang, "python")) {
+    } else if (eqlIgnoreCaseAscii(lang, "python")) {
         f[26] = 1.0;
-    } else if (std.mem.eql(u8, lang, "go") or std.mem.eql(u8, lang, "shell")) {
+    } else if (eqlIgnoreCaseAscii(lang, "go") or eqlIgnoreCaseAscii(lang, "shell")) {
         f[27] = 1.0;
-    } else if (std.mem.eql(u8, lang, "gpu_shader")) {
+    } else if (eqlIgnoreCaseAscii(lang, "java") or eqlIgnoreCaseAscii(lang, "kotlin") or eqlIgnoreCaseAscii(lang, "scala") or eqlIgnoreCaseAscii(lang, "gpu_shader")) {
         f[28] = 1.0;
     }
 
@@ -213,44 +229,107 @@ fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     return f;
 }
 
+fn splitToFamilyIdx(split: []const u8) usize {
+    if (std.mem.eql(u8, split, "verified")) return 0;
+    if (std.mem.eql(u8, split, "multilingual")) return 1;
+    if (std.mem.eql(u8, split, "terminal_bench_2")) return 2;
+    if (std.mem.eql(u8, split, "multi_swebench")) return 3;
+    if (std.mem.eql(u8, split, "rebench_py_2026_spring")) return 4;
+    if (std.mem.eql(u8, split, "rebench_multi_2026_07")) return 5;
+    if (std.mem.eql(u8, split, "longtail_swe_2026")) return 6;
+    return 7; // lhtb_2_2026 / other
+}
+
 const CanonArm = struct {
     provider: []const u8,
     model: []const u8,
+    thinking: []const u8,
 };
 
-/// Normalizes minor cross-benchmark naming variations for identical public models.
-fn canonicalizePublicArm(lab: []const u8, model_id: []const u8) CanonArm {
-    if (std.mem.eql(u8, model_id, "opus-4.6") or std.mem.eql(u8, model_id, "claude-4-6-opus") or std.mem.eql(u8, model_id, "claude-opus-4.6")) {
-        return .{ .provider = "anthropic", .model = "claude-opus-4-6" };
+/// Normalizes cross-benchmark model IDs and splits explicit `@effort` tags.
+fn canonicalizePublicArm(lab: []const u8, raw_model_id: []const u8) CanonArm {
+    var base = raw_model_id;
+    var effort: []const u8 = "medium";
+    if (std.mem.indexOfScalar(u8, raw_model_id, '@')) |at| {
+        base = raw_model_id[0..at];
+        const e = raw_model_id[at + 1 ..];
+        if (std.mem.eql(u8, e, "off") or std.mem.eql(u8, e, "minimal") or std.mem.eql(u8, e, "low") or
+            std.mem.eql(u8, e, "medium") or std.mem.eql(u8, e, "high") or std.mem.eql(u8, e, "xhigh") or std.mem.eql(u8, e, "max"))
+        {
+            effort = e;
+        }
     }
-    if (std.mem.eql(u8, model_id, "claude-4-5-opus") or std.mem.eql(u8, model_id, "claude-opus-4.5")) {
-        return .{ .provider = "anthropic", .model = "claude-opus-4-5" };
+
+    if (std.mem.eql(u8, base, "opus-4.6") or std.mem.eql(u8, base, "claude-4-6-opus") or std.mem.eql(u8, base, "claude-opus-4.6")) {
+        return .{ .provider = "anthropic", .model = "claude-opus-4-6", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "claude-4-5-sonnet")) {
-        return .{ .provider = "anthropic", .model = "claude-sonnet-4-5" };
+    if (std.mem.eql(u8, base, "claude-4-5-opus") or std.mem.eql(u8, base, "claude-opus-4.5")) {
+        return .{ .provider = "anthropic", .model = "claude-opus-4-5", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "claude-4-5-haiku")) {
-        return .{ .provider = "anthropic", .model = "claude-haiku-4-5" };
+    if (std.mem.eql(u8, base, "claude-4-5-sonnet")) {
+        return .{ .provider = "anthropic", .model = "claude-sonnet-4-5", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "claude-3.5-sonnet-oct-")) {
-        return .{ .provider = "anthropic", .model = "claude-3-5-sonnet" };
+    if (std.mem.eql(u8, base, "claude-4-5-haiku")) {
+        return .{ .provider = "anthropic", .model = "claude-haiku-4-5", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "deepseek-3-2") or std.mem.eql(u8, model_id, "deepseek-v3.2")) {
-        return .{ .provider = "deepseek", .model = "deepseek-v3.2" };
+    if (std.mem.eql(u8, base, "claude-3.5-sonnet-oct-")) {
+        return .{ .provider = "anthropic", .model = "claude-3-5-sonnet", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "minimax-2-5") or std.mem.eql(u8, model_id, "minimax-m2.5")) {
-        return .{ .provider = "minimax", .model = "minimax-m2.5" };
+    if (std.mem.eql(u8, base, "claude-opus-4.7")) {
+        return .{ .provider = "anthropic", .model = "claude-opus-4-7", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "kimi-k2-5") or std.mem.eql(u8, model_id, "kimi-k2.5")) {
-        return .{ .provider = "moonshot", .model = "kimi-k2.5" };
+    if (std.mem.eql(u8, base, "claude-opus-4.8")) {
+        return .{ .provider = "anthropic", .model = "claude-opus-4-8", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "gpt-5-2") or std.mem.eql(u8, model_id, "gpt-5.2")) {
-        return .{ .provider = "openai", .model = "gpt-5.2" };
+    if (std.mem.eql(u8, base, "claude-sonnet-4.6")) {
+        return .{ .provider = "anthropic", .model = "claude-sonnet-4-6", .thinking = effort };
     }
-    if (std.mem.eql(u8, model_id, "gpt-5-2-codex")) {
-        return .{ .provider = "openai", .model = "gpt-5.2-codex" };
+    if (std.mem.eql(u8, base, "claude-opus-5.5")) {
+        return .{ .provider = "anthropic", .model = "claude-opus-5-5", .thinking = effort };
     }
-    return .{ .provider = lab, .model = model_id };
+    if (std.mem.eql(u8, base, "deepseek-3-2") or std.mem.eql(u8, base, "deepseek-v3.2")) {
+        return .{ .provider = "deepseek", .model = "deepseek-v3.2", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "minimax-2-5") or std.mem.eql(u8, base, "minimax-m2.5")) {
+        return .{ .provider = "minimax", .model = "minimax-m2.5", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "kimi-k2-5") or std.mem.eql(u8, base, "kimi-k2.5")) {
+        return .{ .provider = "moonshot", .model = "kimi-k2.5", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "gemini-3.1-pro") or std.mem.eql(u8, base, "gemini-3.1-pro-preview")) {
+        return .{ .provider = "google", .model = "gemini-3.1-pro", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "doubao-seed-2-1-pro")) {
+        return .{ .provider = "bytedance", .model = "doubao-seed-2.1-pro", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "gpt-5-2") or std.mem.eql(u8, base, "gpt-5.2")) {
+        return .{ .provider = "openai", .model = "gpt-5.2", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "gpt-5-2-codex")) {
+        return .{ .provider = "openai", .model = "gpt-5.2-codex", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "openai-o1")) {
+        return .{ .provider = "openai", .model = "o1", .thinking = effort };
+    }
+    if (std.mem.eql(u8, base, "openai-o3-mini-high")) {
+        return .{ .provider = "openai", .model = "o3-mini", .thinking = "high" };
+    }
+    return .{ .provider = lab, .model = base, .thinking = effort };
+}
+
+fn adamUpdateSlice(arr: []f64, grad: []const f64, m: []f64, v: []f64, lr: f64, lam: f64, step: usize, start: usize, end: usize) void {
+    const b1: f64 = 0.9;
+    const b2: f64 = 0.999;
+    const eps: f64 = 1e-8;
+    const sf: f64 = @floatFromInt(step);
+    const c1 = 1.0 - std.math.pow(f64, b1, sf);
+    const c2 = 1.0 - std.math.pow(f64, b2, sf);
+    for (start..end) |i| {
+        const g = grad[i] + lam * arr[i];
+        m[i] = b1 * m[i] + (1.0 - b1) * g;
+        v[i] = b2 * v[i] + (1.0 - b2) * g * g;
+        arr[i] -= lr * (m[i] / c1) / (@sqrt(v[i] / c2) + eps);
+    }
 }
 
 fn fitArmMapDim(
@@ -259,7 +338,8 @@ fn fitArmMapDim(
     arm_idx: usize,
     phis: []const [dim1 - 1]f64,
     diffs: []const f64,
-    family_offsets: ?*const [4]f64,
+    family_offsets: ?*const [N_FAMILIES]f64,
+    scaf_offsets: ?[]const f64,
     tasks: []const Task,
     prior_mean: *const [dim1]f64,
     prior_cov: *const [math.upperLen(dim1)]f64,
@@ -271,13 +351,14 @@ fn fitArmMapDim(
     var p0: [ulen]f64 = undefined;
     try math.choleskyInvert(dim1, prior_cov, &p0);
 
-    var count: usize = 0;
+    var eff_count: f64 = 0.0;
     for (obs) |o| {
         if (o.arm_idx != arm_idx) continue;
         if (use_silent_label and o.kind != .honest_fail and o.kind != .silent_flaw) continue;
-        count += 1;
+        eff_count += o.inv_runs;
     }
-    if (count == 0) {
+    const count_int: usize = @intFromFloat(@round(eff_count));
+    if (count_int == 0) {
         mean_out.* = prior_mean.*;
         cov_out.* = prior_cov.*;
         return 0;
@@ -304,13 +385,14 @@ fn fitArmMapDim(
             phi1[0] = 1.0;
             @memcpy(phi1[1..dim1], &phis[o.task_idx]);
             const fam = if (family_offsets) |fo| fo[tasks[o.task_idx].family_idx] else 0.0;
+            const scaf = if (scaf_offsets) |so| so[o.scaffold_idx] else 0.0;
             const y: f64 = if (use_silent_label)
                 (if (o.kind == .silent_flaw) 1.0 else 0.0)
             else
                 o.resolved;
-            const p = math.sigmoid(math.dot(&phi1, &theta) + fam - diffs[o.task_idx]);
-            const r = p - y;
-            const w = @max(1e-6, p * (1.0 - p));
+            const p = math.sigmoid(math.dot(&phi1, &theta) + fam + scaf - diffs[o.task_idx]);
+            const r = o.inv_runs * (p - y);
+            const w = o.inv_runs * @max(1e-6, p * (1.0 - p));
             for (0..dim1) |i| grad[i] += r * phi1[i];
             var idx: usize = 0;
             for (0..dim1) |row| {
@@ -339,8 +421,9 @@ fn fitArmMapDim(
         phi1[0] = 1.0;
         @memcpy(phi1[1..dim1], &phis[o.task_idx]);
         const fam = if (family_offsets) |fo| fo[tasks[o.task_idx].family_idx] else 0.0;
-        const p = math.sigmoid(math.dot(&phi1, &theta) + fam - diffs[o.task_idx]);
-        const w = @max(1e-6, p * (1.0 - p));
+        const scaf = if (scaf_offsets) |so| so[o.scaffold_idx] else 0.0;
+        const p = math.sigmoid(math.dot(&phi1, &theta) + fam + scaf - diffs[o.task_idx]);
+        const w = o.inv_runs * @max(1e-6, p * (1.0 - p));
         var idx: usize = 0;
         for (0..dim1) |row| {
             const wr = w * phi1[row];
@@ -353,7 +436,7 @@ fn fitArmMapDim(
     mean_out.* = theta;
     try math.choleskyInvert(dim1, &hess, cov_out);
     try math.sanitizeCovariance(dim1, cov_out, 0.02, 4.0);
-    return count;
+    return count_int;
 }
 
 fn writeJsonFloatSlice(buf: *std.ArrayList(u8), gpa: std.mem.Allocator, vals: []const f64) !void {
@@ -379,9 +462,9 @@ pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const io = init.io;
 
-    var out_dir: []const u8 = "../agent";
+    var out_dir: []const u8 = "./packs/coding-agent-v1";
     var args_it = try init.minimal.args.iterateAllocator(arena);
-    _ = args_it.next(); // binary name
+    _ = args_it.next();
     while (args_it.next()) |arg| {
         if (std.mem.eql(u8, arg, "--out-dir")) {
             if (args_it.next()) |v| out_dir = v;
@@ -392,16 +475,22 @@ pub fn main(init: std.process.Init) !void {
     var stdout_fw: Io.File.Writer = .init(.stdout(), io, &stdout_buf);
     const out = &stdout_fw.interface;
 
-    // 1. Load strictly public benchmarks (SWE-bench + Terminal-Bench 2.0 + Multi-SWE-bench)
+    // 1. Load ALL 6 strictly public benchmarks (zero private or personal data)
     const task_files = [_][]const u8{
         "./.cache/swebench-tasks.jsonl",
         "./.cache/tb2-tasks.jsonl",
         "./.cache/msb-tasks.jsonl",
+        "./.cache/swe-rebench-tasks.jsonl",
+        "./.cache/longtail-tasks.jsonl",
+        "./.cache/lhtb-tasks.jsonl",
     };
     const outcome_files = [_][]const u8{
         "./.cache/swebench-outcomes.jsonl",
         "./.cache/tb2-outcomes.jsonl",
         "./.cache/msb-outcomes.jsonl",
+        "./.cache/swe-rebench-outcomes.jsonl",
+        "./.cache/longtail-outcomes.jsonl",
+        "./.cache/lhtb-outcomes.jsonl",
     };
 
     var tasks_list: std.ArrayList(Task) = .empty;
@@ -423,18 +512,10 @@ pub fn main(init: std.process.Init) !void {
             for (buckets, 0..) |bv, bi| {
                 if (bv != 0.0) try sp_list.append(arena, .{ .idx = @intCast(bi), .val = bv });
             }
-            const fam_idx: usize = if (std.mem.eql(u8, row.split, "verified"))
-                0
-            else if (std.mem.eql(u8, row.split, "multilingual"))
-                1
-            else if (std.mem.eql(u8, row.split, "terminal_bench_2"))
-                2
-            else
-                3;
             const idx = tasks_list.items.len;
             try tasks_list.append(arena, .{
                 .id = row.instance_id,
-                .family_idx = fam_idx,
+                .family_idx = splitToFamilyIdx(row.split),
                 .raw_struct = extractStructured32(row.problem_statement, row.language),
                 .buckets = buckets,
                 .sparse = sp_list.items,
@@ -459,14 +540,14 @@ pub fn main(init: std.process.Init) !void {
             const task_idx = task_id_to_idx.get(row.instance_id) orelse continue;
 
             const canon = canonicalizePublicArm(row.lab, row.model_id);
-            const arm_key = try std.fmt.allocPrint(arena, "{s}/{s}:medium", .{ canon.provider, canon.model });
+            const arm_key = try std.fmt.allocPrint(arena, "{s}/{s}:{s}", .{ canon.provider, canon.model, canon.thinking });
             const arm_idx = arm_map.get(arm_key) orelse blk: {
                 const ni = arms_list.items.len;
                 try arms_list.append(arena, .{
                     .key = arm_key,
                     .provider = canon.provider,
                     .model = canon.model,
-                    .thinking = "medium",
+                    .thinking = canon.thinking,
                 });
                 try arm_map.put(arena, arm_key, ni);
                 break :blk ni;
@@ -491,6 +572,7 @@ pub fn main(init: std.process.Init) !void {
                 .arm_idx = arm_idx,
                 .scaffold_idx = scaf_idx,
                 .resolved = if (row.resolved) 1.0 else 0.0,
+                .inv_runs = 1.0,
                 .kind = kind,
                 .cost_usd = row.cost_usd,
             });
@@ -502,13 +584,32 @@ pub fn main(init: std.process.Init) !void {
     const obs = obs_list.items;
     const n_scaffolds = @max(1, scaf_map.count());
 
-    try out.print("Public-only exporter loaded: {d} tasks, {d} canonical arms, {d} outcomes\n", .{
-        tasks.len, arms.len, obs.len,
+    // Compute per-(task, arm) run multiplicity so multi-run benchmarks (5x SWE-rebench, 3x Longtail)
+    // contribute 1.0 effective sample per (task, arm) pair (zero pseudo-replication!).
+    var pair_counts: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+    for (obs) |o| {
+        const key = (@as(u64, @intCast(o.task_idx)) << 20) | @as(u64, @intCast(o.arm_idx));
+        const gop = try pair_counts.getOrPut(arena, key);
+        if (gop.found_existing) gop.value_ptr.* += 1 else gop.value_ptr.* = 1;
+    }
+    const task_unique_w = try arena.alloc(f64, tasks.len);
+    @memset(task_unique_w, 0.0);
+    for (obs) |*o| {
+        const key = (@as(u64, @intCast(o.task_idx)) << 20) | @as(u64, @intCast(o.arm_idx));
+        const cnt = pair_counts.get(key) orelse 1;
+        o.inv_runs = 1.0 / @as(f64, @floatFromInt(cnt));
+        task_unique_w[o.task_idx] += o.inv_runs;
+    }
+
+    var lab_set: std.StringHashMapUnmanaged(void) = .empty;
+    for (arms) |a| try lab_set.put(arena, a.provider, {});
+
+    try out.print("Public-only r3 exporter loaded: {d} tasks, {d} canonical arms ({d} labs), {d} outcomes across 6 benchmark families\n", .{
+        tasks.len, arms.len, lab_set.count(), obs.len,
     });
 
     // 2. Standardize continuous log-count features (4..8) with gentle scale floor (>=1.5);
-    // keep [0,1] indicators & domain-invariant channels (0..3, 9..31) at mean=0, std=1
-    // so short CLI prompts and bounded [0,1] signals never distort interpretable axes.
+    // keep [0,1] indicators & domain-invariant channels (0..3, 9..31) at mean=0, std=1.
     var struct_mean: [N_STRUCT]f64 = @splat(0.0);
     var struct_std: [N_STRUCT]f64 = @splat(1.0);
     const nf: f64 = @max(1.0, @as(f64, @floatFromInt(tasks.len)));
@@ -521,8 +622,7 @@ pub fn main(init: std.process.Init) !void {
             const dv = t.raw_struct[j] - struct_mean[j];
             vacc += dv * dv;
         }
-        const s = @sqrt(vacc / nf);
-        struct_std[j] = @max(1.5, s);
+        struct_std[j] = @max(1.5, @sqrt(vacc / nf));
     }
 
     const x_std = try arena.alloc([N_STRUCT]f64, tasks.len);
@@ -532,27 +632,47 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    // 3. Fit equated difficulty model b(x) with scaffold & benchmark-family equating
+    // 3. Fit task-equalized difficulty model b(x) via Adam with Fisher-matched L2
+    //    (language one-hots f[23..28] are kept OUT of global b(x) so benchmark curation
+    //    never biases cross-language difficulty; they live purely in phi(x)!).
     var b_bias: f64 = 0.0;
+    var m_bias: f64 = 0.0;
+    var v_bias: f64 = 0.0;
     var w_b_struct: [N_STRUCT]f64 = @splat(0.0);
+    var m_bs: [N_STRUCT]f64 = @splat(0.0);
+    var v_bs: [N_STRUCT]f64 = @splat(0.0);
     var w_b_text: [N_BUCKETS]f64 = @splat(0.0);
+    var m_bt: [N_BUCKETS]f64 = @splat(0.0);
+    var v_bt: [N_BUCKETS]f64 = @splat(0.0);
+
     const alphas = try arena.alloc(f64, arms.len);
     @memset(alphas, 0.0);
+    const m_a = try arena.alloc(f64, arms.len);
+    @memset(m_a, 0.0);
+    const v_a = try arena.alloc(f64, arms.len);
+    @memset(v_a, 0.0);
+
     const scaf_off = try arena.alloc(f64, n_scaffolds);
     @memset(scaf_off, 0.0);
-    var fam_off: [4]f64 = @splat(0.0);
+    const m_s = try arena.alloc(f64, n_scaffolds);
+    @memset(m_s, 0.0);
+    const v_s = try arena.alloc(f64, n_scaffolds);
+    @memset(v_s, 0.0);
+
+    var fam_off: [N_FAMILIES]f64 = @splat(0.0);
+    var m_f: [N_FAMILIES]f64 = @splat(0.0);
+    var v_f: [N_FAMILIES]f64 = @splat(0.0);
 
     const b_task = try arena.alloc(f64, tasks.len);
     const g_b_task = try arena.alloc(f64, tasks.len);
     const g_alpha = try arena.alloc(f64, arms.len);
     const g_scaf = try arena.alloc(f64, n_scaffolds);
-    var g_fam: [4]f64 = undefined;
+    var g_fam: [N_FAMILIES]f64 = undefined;
     var g_b_struct: [N_STRUCT]f64 = undefined;
     var g_b_text: [N_BUCKETS]f64 = undefined;
-    const inv_n = 1.0 / @max(1.0, @as(f64, @floatFromInt(obs.len)));
 
-    for (0..130) |epoch| {
-        const lr: f64 = 0.65 / (1.0 + 0.012 * @as(f64, @floatFromInt(epoch)));
+    for (1..161) |ep| {
+        const lr: f64 = 0.04 / (1.0 + 0.005 * @as(f64, @floatFromInt(ep)));
         var g_bias: f64 = 0.0;
         @memset(&g_b_struct, 0.0);
         @memset(&g_b_text, 0.0);
@@ -564,65 +684,65 @@ pub fn main(init: std.process.Init) !void {
         for (tasks, 0..) |*t, ti| {
             var b = b_bias;
             for (4..17) |j| b += w_b_struct[j] * x_std[ti][j];
-            for (23..29) |j| b += w_b_struct[j] * x_std[ti][j];
             for (t.sparse) |sp| b += w_b_text[sp.idx] * @as(f64, @floatCast(sp.val));
             b_task[ti] = b;
         }
         for (obs) |o| {
-            const p = math.sigmoid(alphas[o.arm_idx] + scaf_off[o.scaffold_idx] + fam_off[tasks[o.task_idx].family_idx] - b_task[o.task_idx]);
-            const r = p - o.resolved;
-            g_alpha[o.arm_idx] += r;
-            g_scaf[o.scaffold_idx] += r;
-            g_fam[tasks[o.task_idx].family_idx] += r;
-            g_b_task[o.task_idx] -= r;
+            const fi = tasks[o.task_idx].family_idx;
+            const p = math.sigmoid(alphas[o.arm_idx] + scaf_off[o.scaffold_idx] + fam_off[fi] - b_task[o.task_idx]);
+            const r_arm = o.inv_runs * (p - o.resolved);
+            const r_task = (o.inv_runs / @max(1e-6, task_unique_w[o.task_idx])) * (p - o.resolved);
+            g_alpha[o.arm_idx] += r_arm;
+            g_scaf[o.scaffold_idx] += r_arm;
+            g_fam[fi] += r_task;
+            g_b_task[o.task_idx] -= r_task;
         }
         for (tasks, 0..) |*t, ti| {
             const gb = g_b_task[ti];
             if (gb == 0.0) continue;
             g_bias += gb;
             for (4..17) |j| g_b_struct[j] += gb * x_std[ti][j];
-            for (23..29) |j| g_b_struct[j] += gb * x_std[ti][j];
             for (t.sparse) |sp| g_b_text[sp.idx] += gb * @as(f64, @floatCast(sp.val));
         }
 
-        b_bias -= lr * (g_bias * inv_n);
-        for (4..17) |j| w_b_struct[j] -= lr * (g_b_struct[j] * inv_n + 0.04 * w_b_struct[j]);
-        for (23..29) |j| w_b_struct[j] -= lr * (g_b_struct[j] * inv_n + 0.06 * w_b_struct[j]);
-        for (0..N_BUCKETS) |bi| w_b_text[bi] -= lr * (g_b_text[bi] * inv_n + 0.18 * w_b_text[bi]);
+        const ef: f64 = @floatFromInt(ep);
+        const c1 = 1.0 - std.math.pow(f64, 0.9, ef);
+        const c2 = 1.0 - std.math.pow(f64, 0.999, ef);
+        m_bias = 0.9 * m_bias + 0.1 * g_bias;
+        v_bias = 0.999 * v_bias + 0.001 * g_bias * g_bias;
+        b_bias -= lr * (m_bias / c1) / (@sqrt(v_bias / c2) + 1e-8);
+
+        adamUpdateSlice(&w_b_struct, &g_b_struct, &m_bs, &v_bs, lr, 4.0, ep, 4, 17);
+        adamUpdateSlice(&w_b_text, &g_b_text, &m_bt, &v_bt, lr, 2.5, ep, 0, N_BUCKETS);
+        adamUpdateSlice(alphas, g_alpha, m_a, v_a, lr * 1.5, 0.5, ep, 0, arms.len);
+        adamUpdateSlice(scaf_off, g_scaf, m_s, v_s, lr * 1.2, 1.0, ep, 0, n_scaffolds);
+        adamUpdateSlice(&fam_off, &g_fam, &m_f, &v_f, lr * 1.2, 0.25, ep, 0, N_FAMILIES);
 
         var a_sum: f64 = 0.0;
-        for (0..arms.len) |a| {
-            alphas[a] -= lr * 8.0 * (g_alpha[a] * inv_n + 5e-4 * alphas[a]);
-            a_sum += alphas[a];
-        }
+        for (0..arms.len) |a| a_sum += alphas[a];
         const mean_a = a_sum / @max(1.0, @as(f64, @floatFromInt(arms.len)));
         for (0..arms.len) |a| alphas[a] -= mean_a;
         b_bias -= mean_a;
 
         if (n_scaffolds > 1) {
             var s_sum: f64 = 0.0;
-            for (0..n_scaffolds) |s| {
-                scaf_off[s] -= lr * 4.0 * (g_scaf[s] * inv_n + 0.01 * scaf_off[s]);
-                s_sum += scaf_off[s];
-            }
+            for (0..n_scaffolds) |s| s_sum += scaf_off[s];
             const mean_s = s_sum / @as(f64, @floatFromInt(n_scaffolds));
             for (0..n_scaffolds) |s| scaf_off[s] -= mean_s;
         }
         var f_sum: f64 = 0.0;
-        for (0..4) |fi| {
-            fam_off[fi] -= lr * 6.0 * (g_fam[fi] * inv_n + 1e-3 * fam_off[fi]);
-            f_sum += fam_off[fi];
-        }
-        const mean_f = f_sum / 4.0;
-        for (0..4) |fi| fam_off[fi] -= mean_f;
+        for (0..N_FAMILIES) |fi| f_sum += fam_off[fi];
+        const mean_f = f_sum / @as(f64, @floatFromInt(N_FAMILIES));
+        for (0..N_FAMILIES) |fi| fam_off[fi] -= mean_f;
     }
 
-    // Center benchmark baseline on modern 2026 tasks (SWE-bench Verified/Multilingual + Terminal-Bench 2.0)
-    const modern_fam_mean = (fam_off[0] + fam_off[1] + fam_off[2]) / 3.0;
-    for (0..4) |fi| fam_off[fi] -= modern_fam_mean;
+    // Center benchmark baseline on modern 2026 coding splits
+    // (SWE-bench Verified/Multilingual + SWE-rebench Py/Multi 2026 + Longtail-SWE Nov 2026)
+    const modern_fam_mean = (fam_off[0] + fam_off[1] + fam_off[4] + fam_off[5] + fam_off[6]) / 5.0;
+    for (0..N_FAMILIES) |fi| fam_off[fi] -= modern_fam_mean;
     b_bias -= modern_fam_mean;
 
-    // 4. Interpretable 16-axis structured anchors + learned public sparse text residuals on axes 0..7
+    // 4. Interpretable 16-axis structured anchors + Adam-learned sparse text residuals on axes 0..7
     var w_phi_struct: [D * N_STRUCT]f64 = @splat(0.0);
     // Axis 0: reasoning_depth
     w_phi_struct[0 * N_STRUCT + 4] = 0.25;
@@ -641,7 +761,8 @@ pub fn main(init: std.process.Init) !void {
     w_phi_struct[3 * N_STRUCT + 7] = 0.45;
     w_phi_struct[3 * N_STRUCT + 18] = 0.20;
     w_phi_struct[3 * N_STRUCT + 20] = 0.40;
-    // Axis 4: repo_nav_scale
+    // Axis 4: repo_nav_scale (includes read-only recon)
+    w_phi_struct[4 * N_STRUCT + 0] = 0.85;
     w_phi_struct[4 * N_STRUCT + 7] = 0.35;
     w_phi_struct[4 * N_STRUCT + 15] = 0.55;
     w_phi_struct[4 * N_STRUCT + 20] = 0.30;
@@ -654,17 +775,13 @@ pub fn main(init: std.process.Init) !void {
     w_phi_struct[6 * N_STRUCT + 16] = 0.95;
     // Axis 7: algo_math_gpu
     w_phi_struct[7 * N_STRUCT + 11] = 0.95;
-    w_phi_struct[7 * N_STRUCT + 28] = 0.90;
-    // Axes 8..11: language specialization
-    w_phi_struct[8 * N_STRUCT + 23] = 1.0;
-    w_phi_struct[9 * N_STRUCT + 24] = 1.0;
-    w_phi_struct[10 * N_STRUCT + 25] = 1.0;
-    w_phi_struct[11 * N_STRUCT + 26] = 1.0;
-    // Axis 12: read_only_recon
-    w_phi_struct[12 * N_STRUCT + 0] = 0.85;
-    w_phi_struct[12 * N_STRUCT + 15] = 0.65;
-    // Axis 13: mechanical_ops
-    w_phi_struct[13 * N_STRUCT + 14] = 0.95;
+    // Axes 8..13: full 6-cluster language specialization
+    w_phi_struct[8 * N_STRUCT + 23] = 1.0; // lang_rust_zig
+    w_phi_struct[9 * N_STRUCT + 24] = 1.0; // lang_c_cpp_asm
+    w_phi_struct[10 * N_STRUCT + 25] = 1.0; // lang_ts_js
+    w_phi_struct[11 * N_STRUCT + 26] = 1.0; // lang_python
+    w_phi_struct[12 * N_STRUCT + 27] = 1.0; // lang_go_shell
+    w_phi_struct[13 * N_STRUCT + 28] = 1.0; // lang_jvm (java/kotlin/scala/gpu_shader)
     // Axis 14: verifier_weakness (1 - verifierStrength)
     w_phi_struct[14 * N_STRUCT + 3] = -1.0;
     // Axis 15: retry_hardness
@@ -673,13 +790,19 @@ pub fn main(init: std.process.Init) !void {
     w_phi_struct[15 * N_STRUCT + 30] = 0.45;
     w_phi_struct[15 * N_STRUCT + 31] = 0.55;
 
-    // Learn sparse text residuals on axes 0..7 via regularized alternating MIRT
     var w_phi_text: [D * N_BUCKETS]f64 = @splat(0.0);
+    var m_pt: [ACTIVE_TEXT_AXES * N_BUCKETS]f64 = @splat(0.0);
+    var v_pt: [ACTIVE_TEXT_AXES * N_BUCKETS]f64 = @splat(0.0);
+
     const theta = try arena.alloc([ACTIVE_TEXT_AXES]f64, arms.len);
+    const m_th = try arena.alloc([ACTIVE_TEXT_AXES]f64, arms.len);
+    const v_th = try arena.alloc([ACTIVE_TEXT_AXES]f64, arms.len);
     for (0..arms.len) |a| {
+        m_th[a] = @splat(0.0);
+        v_th[a] = @splat(0.0);
         for (0..ACTIVE_TEXT_AXES) |k| {
-            const h = hash.fnv1a32(&.{ @intCast(a + 7), @intCast(k + 31), 0x5C });
-            theta[a][k] = ((@as(f64, @floatFromInt(h & 0xFFFF)) / 65535.0) - 0.5) * 0.2;
+            const h = hash.fnv1a32(&.{ @intCast((a + 7) & 0xFF), @intCast((k + 31) & 0xFF), 0x5C });
+            theta[a][k] = ((@as(f64, @floatFromInt(h & 0xFFFF)) / 65535.0) - 0.5) * 0.25;
         }
     }
 
@@ -688,8 +811,8 @@ pub fn main(init: std.process.Init) !void {
     var g_phi_t: [ACTIVE_TEXT_AXES * N_BUCKETS]f64 = undefined;
     const g_theta = try arena.alloc([ACTIVE_TEXT_AXES]f64, arms.len);
 
-    for (0..50) |epoch| {
-        const lr: f64 = 0.45 / (1.0 + 0.02 * @as(f64, @floatFromInt(epoch)));
+    for (1..81) |ep| {
+        const lr: f64 = 0.025 / (1.0 + 0.01 * @as(f64, @floatFromInt(ep)));
         @memset(&g_phi_t, 0.0);
         for (0..arms.len) |a| g_theta[a] = @splat(0.0);
         for (0..tasks.len) |ti| g_phi_task[ti] = @splat(0.0);
@@ -706,10 +829,10 @@ pub fn main(init: std.process.Init) !void {
         for (obs) |o| {
             var z = alphas[o.arm_idx] + scaf_off[o.scaffold_idx] + fam_off[tasks[o.task_idx].family_idx] - b_task[o.task_idx];
             for (0..ACTIVE_TEXT_AXES) |k| z += phi_cache[o.task_idx][k] * theta[o.arm_idx][k];
-            const r = math.sigmoid(z) - o.resolved;
+            const r_arm = o.inv_runs * (math.sigmoid(z) - o.resolved);
             for (0..ACTIVE_TEXT_AXES) |k| {
-                g_theta[o.arm_idx][k] += r * phi_cache[o.task_idx][k];
-                g_phi_task[o.task_idx][k] += r * theta[o.arm_idx][k];
+                g_theta[o.arm_idx][k] += r_arm * phi_cache[o.task_idx][k];
+                g_phi_task[o.task_idx][k] += r_arm * theta[o.arm_idx][k];
             }
         }
         for (tasks, 0..) |*t, ti| {
@@ -720,27 +843,23 @@ pub fn main(init: std.process.Init) !void {
                 for (t.sparse) |sp| g_phi_t[t_off + sp.idx] += gk * @as(f64, @floatCast(sp.val));
             }
         }
-        for (0..ACTIVE_TEXT_AXES * N_BUCKETS) |idx| {
-            w_phi_text[idx] -= lr * (g_phi_t[idx] * inv_n + 0.35 * w_phi_text[idx]);
-        }
+        adamUpdateSlice(w_phi_text[0 .. ACTIVE_TEXT_AXES * N_BUCKETS], &g_phi_t, &m_pt, &v_pt, lr, 30.0, ep, 0, ACTIVE_TEXT_AXES * N_BUCKETS);
         for (0..arms.len) |a| {
-            for (0..ACTIVE_TEXT_AXES) |k| {
-                theta[a][k] -= lr * 6.0 * (g_theta[a][k] * inv_n + 0.10 * theta[a][k]);
-            }
+            adamUpdateSlice(&theta[a], &g_theta[a], &m_th[a], &v_th[a], lr * 1.5, 10.0, ep, 0, ACTIVE_TEXT_AXES);
         }
     }
 
-    // Add principled runtime Channel 1/2/3 difficulty priors on zero-variance benchmark features
-    w_b_struct[0] = -0.55; // read_only is easier than write
+    // Principled runtime Channel 1/2/3 difficulty priors ONLY on zero-variance runtime-only features.
+    // Never overwrite learned f[14] (mechanical_ops) with a huge negative constant!
+    w_b_struct[0] = -0.35; // read_only is easier than write
     w_b_struct[2] = 0.20; // irreversible/unisolated shell
-    w_b_struct[14] = -0.60; // mechanical ops
-    w_b_struct[17] = 0.45; // priorFailedCount
+    w_b_struct[17] = 0.40; // priorFailedCount
     w_b_struct[18] = 0.08; // targetLoc
-    w_b_struct[19] = 0.25; // branchDensity
-    w_b_struct[21] = 0.25; // unsafeCount + concurrencyCount
-    w_b_struct[29] = 0.25; // ctxFillRatio
-    w_b_struct[30] = 0.35; // tool/test/guardian error streaks
-    w_b_struct[31] = 0.40; // file edit thrash + escalations
+    w_b_struct[19] = 0.20; // branchDensity
+    w_b_struct[21] = 0.20; // unsafeCount + concurrencyCount
+    w_b_struct[29] = 0.20; // ctxFillRatio
+    w_b_struct[30] = 0.30; // tool/test/guardian error streaks
+    w_b_struct[31] = 0.35; // file edit thrash + escalations
 
     // 5. Quantize text weights to int8 (exact parity with wasm router_project_phi)
     var w_b_text_i8: [N_BUCKETS]i8 = @splat(0);
@@ -778,14 +897,6 @@ pub fn main(init: std.process.Init) !void {
     const task_diffs = try arena.alloc(f64, tasks.len);
     const task_sf_diffs = try arena.alloc(f64, tasks.len);
 
-    // Silent-flaw head parameters (calibrated on explicit public honest_fail vs silent_flaw rows).
-    // Public benchmarks hide the grading oracle from the agent, so in-loop verifierStrength is 0.0
-    // during fitting; at runtime, attaching `--verify-cmd` adds +kappaVerifier to sfDiff, lowering
-    // conditional silent_flaw escape probability cleanly.
-    const sf_bias: f64 = 0.0;
-    const sf_kappa_verifier: f64 = 2.40;
-    const sf_w_axis = [D_SILENT]f64{ 0.18, 0.35, 0.25, 0.15, 0.15, 0.30, 0.20, 0.45 };
-
     for (tasks, 0..) |*t, ti| {
         var phi: [D]f64 = undefined;
         const ok = hash.projectPhi(&x_std[ti], &w_phi_struct, &t.buckets, &w_phi_text_i8, &phi_text_scales, &phi);
@@ -800,36 +911,93 @@ pub fn main(init: std.process.Init) !void {
             b += b_text_scale * acc;
         }
         task_diffs[ti] = math.clampFinite(b, -6.0, 6.0);
+        for (0..D_SILENT) |k| task_sf_phis[ti][k] = phi[SILENT_AXIS_INDICES[k]];
+    }
 
-        var sf_d = sf_bias;
-        for (0..D_SILENT) |k| {
-            task_sf_phis[ti][k] = phi[SILENT_AXIS_INDICES[k]];
-            sf_d -= sf_w_axis[k] * task_sf_phis[ti][k];
+    // 6b. Fit real 3-class silent-flaw head (sf_bias, sf_w_axis) on explicit honest_fail vs silent_flaw rows!
+    var sf_bias: f64 = 0.0;
+    const sf_kappa_verifier: f64 = 2.40;
+    var sf_w_axis: [D_SILENT]f64 = @splat(0.0);
+    {
+        const sf_arm_a = try arena.alloc(f64, arms.len);
+        @memset(sf_arm_a, 0.0);
+        const m_sfa = try arena.alloc(f64, arms.len);
+        @memset(m_sfa, 0.0);
+        const v_sfa = try arena.alloc(f64, arms.len);
+        @memset(v_sfa, 0.0);
+        var m_sfw: [D_SILENT]f64 = @splat(0.0);
+        var v_sfw: [D_SILENT]f64 = @splat(0.0);
+        var m_sfb: f64 = 0.0;
+        var v_sfb: f64 = 0.0;
+
+        const g_sfa = try arena.alloc(f64, arms.len);
+        var g_sfw: [D_SILENT]f64 = undefined;
+
+        for (1..121) |ep| {
+            const lr: f64 = 0.04 / (1.0 + 0.008 * @as(f64, @floatFromInt(ep)));
+            var g_sfb: f64 = 0.0;
+            @memset(g_sfa, 0.0);
+            @memset(&g_sfw, 0.0);
+
+            for (obs) |o| {
+                if (o.kind != .honest_fail and o.kind != .silent_flaw) continue;
+                var z = sf_arm_a[o.arm_idx] + sf_bias;
+                for (0..D_SILENT) |k| z += sf_w_axis[k] * task_sf_phis[o.task_idx][k];
+                const y: f64 = if (o.kind == .silent_flaw) 1.0 else 0.0;
+                const r = o.inv_runs * (math.sigmoid(z) - y);
+                g_sfb += r;
+                g_sfa[o.arm_idx] += r;
+                for (0..D_SILENT) |k| g_sfw[k] += r * task_sf_phis[o.task_idx][k];
+            }
+            const ef: f64 = @floatFromInt(ep);
+            const c1 = 1.0 - std.math.pow(f64, 0.9, ef);
+            const c2 = 1.0 - std.math.pow(f64, 0.999, ef);
+            m_sfb = 0.9 * m_sfb + 0.1 * g_sfb;
+            v_sfb = 0.999 * v_sfb + 0.001 * g_sfb * g_sfb;
+            sf_bias -= lr * (m_sfb / c1) / (@sqrt(v_sfb / c2) + 1e-8);
+            adamUpdateSlice(&sf_w_axis, &g_sfw, &m_sfw, &v_sfw, lr, 6.0, ep, 0, D_SILENT);
+            adamUpdateSlice(sf_arm_a, g_sfa, m_sfa, v_sfa, lr * 1.2, 1.0, ep, 0, arms.len);
+
+            var sa: f64 = 0.0;
+            for (0..arms.len) |a| sa += sf_arm_a[a];
+            const msa = sa / @max(1.0, @as(f64, @floatFromInt(arms.len)));
+            for (0..arms.len) |a| sf_arm_a[a] -= msa;
+            sf_bias += msa;
         }
+        // Keep runtime verifier_weakness axis (index 7 -> phi[14]) gently positive since benchmarks hide verifiers
+        sf_w_axis[7] = @max(sf_w_axis[7], 0.35);
+    }
+
+    for (0..tasks.len) |ti| {
+        var sf_d: f64 = -sf_bias;
+        for (0..D_SILENT) |k| sf_d -= sf_w_axis[k] * task_sf_phis[ti][k];
         task_sf_diffs[ti] = sf_d;
     }
 
+    try out.print("Learned encoder stats: b_bias={d:.4} max|w_b_text|={d:.4} phi_text_max0={d:.4} sf_bias={d:.4}\n", .{
+        b_bias, b_text_scale * 127.0, phi_text_scales[0] * 127.0, sf_bias,
+    });
+
     // 7. Fit full 17-dim clean & 9-dim silent_flaw Laplace MAP posteriors for every public arm
     var prior_clean_mean: [D1]f64 = @splat(0.0);
-    prior_clean_mean[0] = 0.0;
     var prior_clean_cov: [ULEN]f64 = @splat(0.0);
     prior_clean_cov[math.upperIndex(D1, 0, 0)] = PRIOR_ALPHA_VAR;
-    for (1..D1) |i| prior_clean_cov[math.upperIndex(D1, i, i)] = PRIOR_AXIS_VAR;
+    for (0..D) |k| prior_clean_cov[math.upperIndex(D1, k + 1, k + 1)] = PRIOR_AXIS_VARS[k];
 
     var prior_sf_mean: [DS1]f64 = @splat(0.0);
-    prior_sf_mean[0] = -0.75;
+    prior_sf_mean[0] = -0.35;
     var prior_sf_cov: [SULEN]f64 = @splat(0.0);
     prior_sf_cov[math.upperIndex(DS1, 0, 0)] = SILENT_ALPHA_VAR;
     for (1..DS1) |i| prior_sf_cov[math.upperIndex(DS1, i, i)] = SILENT_AXIS_VAR;
 
     // 8. Serialize `<out_dir>/router-encoder.json`
-    const encoder_id = "coding-agent-v1-public-2026-r2";
+    const encoder_id = "coding-agent-v1-public-2026-r3";
     var enc_buf: std.ArrayList(u8) = .empty;
     try enc_buf.appendSlice(arena, "{\n");
     try enc_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
     try enc_buf.appendSlice(arena, "  \"packId\": \"coding-agent-v1\",\n");
     try enc_buf.appendSlice(arena, try std.fmt.allocPrint(arena, "  \"encoderId\": \"{s}\",\n", .{encoder_id}));
-    try enc_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks (SWE-bench Verified+Multilingual, Terminal-Bench 2.0, Multi-SWE-bench); zero private or personal data\",\n");
+    try enc_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks (SWE-bench, Terminal-Bench 2.0, Multi-SWE-bench, SWE-rebench 2026, Longtail-SWE Nov 2026, LHTB 2.0 Dec 2026); zero private or personal data\",\n");
     try enc_buf.appendSlice(arena, "  \"axes\": [");
     for (AXIS_NAMES, 0..) |name, idx| {
         if (idx > 0) try enc_buf.appendSlice(arena, ", ");
@@ -865,7 +1033,9 @@ pub fn main(init: std.process.Init) !void {
     }));
 
     try enc_buf.appendSlice(arena, "  \"silentFlaw\": {\n    \"axisIndices\": [0, 1, 2, 3, 5, 6, 7, 14],\n");
-    try enc_buf.appendSlice(arena, try std.fmt.allocPrint(arena, "    \"bias\": {d},\n    \"kappaVerifier\": {d},\n    \"wAxis\": ", .{ sf_bias, sf_kappa_verifier }));
+    try enc_buf.appendSlice(arena, try std.fmt.allocPrint(arena, "    \"bias\": {d},\n    \"kappaVerifier\": {d},\n    \"wAxis\": ", .{
+        @round((-sf_bias) * 100000.0) / 100000.0, sf_kappa_verifier,
+    }));
     try writeJsonFloatSlice(&enc_buf, arena, &sf_w_axis);
     try enc_buf.appendSlice(arena, "\n  },\n");
 
@@ -900,6 +1070,8 @@ pub fn main(init: std.process.Init) !void {
     try enc_buf.appendSlice(arena, "    \"lambdaCost\": 1.0,\n");
     try enc_buf.appendSlice(arena, "    \"lambdaTimePerMin\": 0.15,\n");
     try enc_buf.appendSlice(arena, "    \"verifierEscapeRate\": 0.03,\n");
+    try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrSameLab\": 0.80,\n");
+    try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrCrossLab\": 0.66,\n");
     try enc_buf.appendSlice(arena, "    \"driftStaleDays\": 30,\n");
     try enc_buf.appendSlice(arena, "    \"driftVarPer30d\": 0.15\n");
     try enc_buf.appendSlice(arena, "  }\n}\n");
@@ -909,7 +1081,7 @@ pub fn main(init: std.process.Init) !void {
     try arms_buf.appendSlice(arena, "{\n");
     try arms_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
     try arms_buf.appendSlice(arena, try std.fmt.allocPrint(arena, "  \"encoderId\": \"{s}\",\n", .{encoder_id}));
-    try arms_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks across 10 labs; zero private or personal data\",\n");
+    try arms_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks across 14+ labs (through Dec 2026); zero private or personal data\",\n");
     try arms_buf.appendSlice(arena, "  \"arms\": {\n");
 
     var exported_count: usize = 0;
@@ -923,6 +1095,7 @@ pub fn main(init: std.process.Init) !void {
             task_phis,
             task_diffs,
             &fam_off,
+            scaf_off,
             tasks,
             &prior_clean_mean,
             &prior_clean_cov,
@@ -940,6 +1113,7 @@ pub fn main(init: std.process.Init) !void {
             a,
             task_sf_phis,
             task_sf_diffs,
+            null,
             null,
             tasks,
             &prior_sf_mean,
@@ -966,7 +1140,7 @@ pub fn main(init: std.process.Init) !void {
         try arms_buf.appendSlice(arena, "\n    }");
         exported_count += 1;
 
-        try out.print("  arm {s:<38} n={d:<4} alpha={d:6.3} sf0={d:6.3}\n", .{
+        try out.print("  arm {s:<42} n={d:<4} alpha={d:6.3} sf0={d:6.3}\n", .{
             arm.key, n_clean, c_mean[0], s_mean[0],
         });
     }
@@ -977,8 +1151,8 @@ pub fn main(init: std.process.Init) !void {
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = enc_path, .data = enc_buf.items });
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = arms_path, .data = arms_buf.items });
 
-    try out.print("\nExported:\n  {s} ({d} bytes)\n  {s} ({d} bytes, {d} public arms across 10 labs)\n", .{
-        enc_path, enc_buf.items.len, arms_path, arms_buf.items.len, exported_count,
+    try out.print("\nExported:\n  {s} ({d} bytes)\n  {s} ({d} bytes, {d} public arms across {d} labs)\n", .{
+        enc_path, enc_buf.items.len, arms_path, arms_buf.items.len, exported_count, lab_set.count(),
     });
     try out.flush();
 }

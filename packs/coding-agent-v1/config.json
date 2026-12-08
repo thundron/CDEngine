@@ -2,8 +2,8 @@
   "model_type": "cdengine_bayesian_mirt",
   "schemaVersion": 1,
   "packId": "coding-agent-v1",
-  "encoderId": "coding-agent-v1-public-2026-r2",
-  "provenance": "100% public benchmarks (SWE-bench Verified+Multilingual, Terminal-Bench 2.0, Multi-SWE-bench); zero private or personal data",
+  "encoderId": "coding-agent-v1-public-2026-r3",
+  "provenance": "100% public benchmarks (SWE-bench, Terminal-Bench 2.0, Multi-SWE-bench, SWE-rebench 2026, Longtail-SWE Nov 2026, LHTB 2.0 Dec 2026); zero private or personal data",
   "axes": [
     "reasoning_depth",
     "systems_unsafe",
@@ -17,8 +17,8 @@
     "lang_c_cpp_asm",
     "lang_ts_js",
     "lang_python",
-    "read_only_recon",
-    "mechanical_ops",
+    "lang_go_shell",
+    "lang_jvm",
     "verifier_weakness",
     "retry_hardness"
   ],
@@ -29,8 +29,8 @@
     "hashBuckets": 2048
   },
   "difficulty": {
-    "bias": -0.37235,
-    "textScale": 0.000089
+    "bias": -0.04654,
+    "textScale": 0.003522
   },
   "silentFlaw": {
     "axisIndices": [
@@ -43,7 +43,7 @@
       7,
       14
     ],
-    "bias": 0,
+    "bias": -0.92785,
     "kappaVerifier": 2.4
   },
   "resourceBase": {
@@ -92,6 +92,8 @@
     "lambdaCost": 1,
     "lambdaTimePerMin": 0.15,
     "verifierEscapeRate": 0.03,
+    "cascadeLatentCorrSameLab": 0.8,
+    "cascadeLatentCorrCrossLab": 0.66,
     "driftStaleDays": 30,
     "driftVarPer30d": 0.15
   },
@@ -111,6 +113,14 @@
       "thinking": "medium",
       "source": "public_benchmark",
       "verifiedCount": 741
+    },
+    {
+      "key": "anthropic/claude-fable-5:medium",
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 111
     },
     {
       "key": "anthropic/claude-haiku-4-5:medium",
@@ -134,7 +144,63 @@
       "model": "claude-opus-4-6",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 1423
+      "verifiedCount": 999
+    },
+    {
+      "key": "anthropic/claude-opus-4-7:medium",
+      "provider": "anthropic",
+      "model": "claude-opus-4-7",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-opus-4-8:high",
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "thinking": "high",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-opus-4-8:low",
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "thinking": "low",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-opus-4-8:medium",
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-opus-4-8:xhigh",
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "thinking": "xhigh",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-opus-5-5:high",
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "thinking": "high",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "anthropic/claude-opus-5:medium",
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 292
     },
     {
       "key": "anthropic/claude-sonnet-4-5:medium",
@@ -143,6 +209,22 @@
       "thinking": "medium",
       "source": "public_benchmark",
       "verifiedCount": 800
+    },
+    {
+      "key": "anthropic/claude-sonnet-4-6:medium",
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-6",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "anthropic/claude-sonnet-5:medium",
+      "provider": "anthropic",
+      "model": "claude-sonnet-5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 111
     },
     {
       "key": "bytedance/doubao-1.5-pro:medium",
@@ -161,6 +243,22 @@
       "verifiedCount": 741
     },
     {
+      "key": "bytedance/doubao-seed-2.1-pro:medium",
+      "provider": "bytedance",
+      "model": "doubao-seed-2.1-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
+    },
+    {
+      "key": "cursor/composer-2.5:medium",
+      "provider": "cursor",
+      "model": "composer-2.5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 221
+    },
+    {
       "key": "deepseek/deepseek-r1:medium",
       "provider": "deepseek",
       "model": "deepseek-r1",
@@ -174,7 +272,7 @@
       "model": "deepseek-v3.2",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 1242
+      "verifiedCount": 999
     },
     {
       "key": "deepseek/deepseek-v3:medium",
@@ -183,6 +281,38 @@
       "thinking": "medium",
       "source": "public_benchmark",
       "verifiedCount": 741
+    },
+    {
+      "key": "deepseek/deepseek-v4-flash:max",
+      "provider": "deepseek",
+      "model": "deepseek-v4-flash",
+      "thinking": "max",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "deepseek/deepseek-v4-flash:medium",
+      "provider": "deepseek",
+      "model": "deepseek-v4-flash",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 187
+    },
+    {
+      "key": "deepseek/deepseek-v4-pro:medium",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 298
+    },
+    {
+      "key": "deepseek/deepseek-v4.1-flash:max",
+      "provider": "deepseek",
+      "model": "deepseek-v4.1-flash",
+      "thinking": "max",
+      "source": "public_benchmark",
+      "verifiedCount": 202
     },
     {
       "key": "google/gemini-2.5-pro:medium",
@@ -209,12 +339,36 @@
       "verifiedCount": 300
     },
     {
-      "key": "google/gemini-3.1-pro-preview:medium",
+      "key": "google/gemini-3.1-pro:medium",
       "provider": "google",
-      "model": "gemini-3.1-pro-preview",
+      "model": "gemini-3.1-pro",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 444
+      "verifiedCount": 271
+    },
+    {
+      "key": "google/gemini-3.5-flash:medium",
+      "provider": "google",
+      "model": "gemini-3.5-flash",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "google/gemini-3.8-flash:medium",
+      "provider": "google",
+      "model": "gemini-3.8-flash",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 72
+    },
+    {
+      "key": "google/gemma-4-31b-it:medium",
+      "provider": "google",
+      "model": "gemma-4-31b-it",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
     },
     {
       "key": "meta/llama-4-maverick:medium",
@@ -230,7 +384,15 @@
       "model": "minimax-m2.5",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 1234
+      "verifiedCount": 885
+    },
+    {
+      "key": "minimax/minimax-m3:medium",
+      "provider": "minimax",
+      "model": "minimax-m3",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 298
     },
     {
       "key": "moonshot/kimi-k2.5:medium",
@@ -238,7 +400,39 @@
       "model": "kimi-k2.5",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 1231
+      "verifiedCount": 889
+    },
+    {
+      "key": "moonshot/kimi-k2.6:medium",
+      "provider": "moonshot",
+      "model": "kimi-k2.6",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 187
+    },
+    {
+      "key": "moonshot/kimi-k3.1-pro:max",
+      "provider": "moonshot",
+      "model": "kimi-k3.1-pro",
+      "thinking": "max",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "moonshot/kimi-k3:max",
+      "provider": "moonshot",
+      "model": "kimi-k3",
+      "thinking": "max",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "moonshot/kimi-k3:medium",
+      "provider": "moonshot",
+      "model": "kimi-k3",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
     },
     {
       "key": "openai/gpt-4o-1120:medium",
@@ -278,7 +472,7 @@
       "model": "gpt-5.3-codex",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 529
+      "verifiedCount": 89
     },
     {
       "key": "openai/gpt-5.4:medium",
@@ -286,23 +480,95 @@
       "model": "gpt-5.4",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 445
+      "verifiedCount": 199
     },
     {
-      "key": "openai/openai-o1:medium",
+      "key": "openai/gpt-5.5:medium",
       "provider": "openai",
-      "model": "openai-o1",
+      "model": "gpt-5.5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "openai/gpt-5.5:xhigh",
+      "provider": "openai",
+      "model": "gpt-5.5",
+      "thinking": "xhigh",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "openai/gpt-5.6-luna:medium",
+      "provider": "openai",
+      "model": "gpt-5.6-luna",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 111
+    },
+    {
+      "key": "openai/gpt-5.6-luna:xhigh",
+      "provider": "openai",
+      "model": "gpt-5.6-luna",
+      "thinking": "xhigh",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "openai/gpt-5.6-sol:high",
+      "provider": "openai",
+      "model": "gpt-5.6-sol",
+      "thinking": "high",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "openai/gpt-5.6-sol:medium",
+      "provider": "openai",
+      "model": "gpt-5.6-sol",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 297
+    },
+    {
+      "key": "openai/gpt-6-astra:medium",
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
+    },
+    {
+      "key": "openai/gpt-6.1-sol:high",
+      "provider": "openai",
+      "model": "gpt-6.1-sol",
+      "thinking": "high",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "openai/o1:medium",
+      "provider": "openai",
+      "model": "o1",
       "thinking": "medium",
       "source": "public_benchmark",
       "verifiedCount": 741
     },
     {
-      "key": "openai/openai-o3-mini-high:medium",
+      "key": "openai/o3-mini:high",
       "provider": "openai",
-      "model": "openai-o3-mini-high",
-      "thinking": "medium",
+      "model": "o3-mini",
+      "thinking": "high",
       "source": "public_benchmark",
       "verifiedCount": 741
+    },
+    {
+      "key": "poolside/laguna-m.1:medium",
+      "provider": "poolside",
+      "model": "laguna-m.1",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
     },
     {
       "key": "qwen/qwen2.5-72b-instruct:medium",
@@ -313,12 +579,124 @@
       "verifiedCount": 741
     },
     {
+      "key": "qwen/qwen3.5-35b-a3b:medium",
+      "provider": "qwen",
+      "model": "qwen3.5-35b-a3b",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 111
+    },
+    {
+      "key": "qwen/qwen3.5-397b-a17b:medium",
+      "provider": "qwen",
+      "model": "qwen3.5-397b-a17b",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "qwen/qwen3.6-27b:medium",
+      "provider": "qwen",
+      "model": "qwen3.6-27b",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 423
+    },
+    {
+      "key": "qwen/qwen3.6-35b-a3b:medium",
+      "provider": "qwen",
+      "model": "qwen3.6-35b-a3b",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 221
+    },
+    {
+      "key": "qwen/qwen3.8-27b:xhigh",
+      "provider": "qwen",
+      "model": "qwen3.8-27b",
+      "thinking": "xhigh",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "qwen/qwen3.8-max:medium",
+      "provider": "qwen",
+      "model": "qwen3.8-max",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
+    },
+    {
+      "key": "tencent/hunyuan-hy4:medium",
+      "provider": "tencent",
+      "model": "hunyuan-hy4",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
+    },
+    {
+      "key": "xai/grok-4.5:medium",
+      "provider": "xai",
+      "model": "grok-4.5",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 111
+    },
+    {
+      "key": "xai/grok-4.6:medium",
+      "provider": "xai",
+      "model": "grok-4.6",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
+    },
+    {
+      "key": "xiaomi/mimo-v2.5-pro:medium",
+      "provider": "xiaomi",
+      "model": "mimo-v2.5-pro",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 221
+    },
+    {
       "key": "zhipu/glm-4.7:medium",
       "provider": "zhipu",
       "model": "glm-4.7",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 423
+      "verifiedCount": 199
+    },
+    {
+      "key": "zhipu/glm-5.1:medium",
+      "provider": "zhipu",
+      "model": "glm-5.1",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 110
+    },
+    {
+      "key": "zhipu/glm-5.2:medium",
+      "provider": "zhipu",
+      "model": "glm-5.2",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 298
+    },
+    {
+      "key": "zhipu/glm-5.3-flash:medium",
+      "provider": "zhipu",
+      "model": "glm-5.3-flash",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 202
+    },
+    {
+      "key": "zhipu/glm-5.3:medium",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "thinking": "medium",
+      "source": "public_benchmark",
+      "verifiedCount": 77
     },
     {
       "key": "zhipu/glm-5:medium",
@@ -326,7 +704,7 @@
       "model": "glm-5",
       "thinking": "medium",
       "source": "public_benchmark",
-      "verifiedCount": 1228
+      "verifiedCount": 889
     }
   ]
 }

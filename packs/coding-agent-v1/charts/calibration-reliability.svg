@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="456" viewBox="0 0 880 456" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
 <rect width="880" height="456" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any LLM, the Router Forecasts Its Pass &amp; Silent-Flaw Odds</text>
-<text x="28" y="55" font-size="12.5" fill="#475569">Pre-execution forecast accuracy across 39 candidate LLMs on unseen repos (strict 5-fold out-of-fold; dashed = perfect forecast)</text>
+<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any LLM, the Router Forecasts Pass &amp; Silent-Flaw Odds</text>
+<text x="28" y="55" font-size="12.2" fill="#475569">Pre-execution forecast accuracy across 114 models &amp; 6 public benchmarks through Dec 2026 (strict 5-fold OOF; dashed = ideal)</text>
 <polygon points="80.0,379.5 355.5,104.0 370.0,104.0 370.0,118.5 94.5,394.0 80.0,394.0" fill="#10b981" fill-opacity="0.11"/>
 <line x1="80" y1="394.0" x2="370" y2="394.0" stroke="#eef2f6"/>
 <line x1="80.0" y1="104" x2="80.0" y2="394" stroke="#eef2f6"/>
@@ -30,20 +30,20 @@
 <rect x="80" y="104" width="290" height="290" fill="none" stroke="#cbd5e1"/>
 <line x1="80" y1="394" x2="370" y2="104" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
 <text x="80" y="92" font-size="13" font-weight="700" fill="#0f172a">1. Forecasting Whether a Candidate LLM Will Pass</text>
-<rect x="90" y="114" width="114" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="147" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2563eb">ECE = 0.023</text>
+<rect x="90" y="114" width="118" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="149" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2563eb">ECE = 0.014</text>
 <text x="92" y="152" font-size="10.5" fill="#047857">Shaded band = ±5% of ideal</text>
-<text x="92" y="166" font-size="10" fill="#64748b">Avg error: 2.3% across 39 LLMs</text>
-<text x="362" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=22,667 LLM runs (8 bins)</text>
-<polyline fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="89.5,379.4 99.2,377.0 116.1,366.2 193.8,276.4 251.9,207.2 277.4,193.2 292.8,187.1 309.9,173.5"/>
-<circle cx="89.5" cy="379.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="99.2" cy="377.0" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="116.1" cy="366.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="193.8" cy="276.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="251.9" cy="207.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="277.4" cy="193.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="292.8" cy="187.1" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="309.9" cy="173.5" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="92" y="166" font-size="10" fill="#64748b">Avg error: 1.4% across 58K runs</text>
+<text x="362" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=58,040 LLM runs (8 bins)</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="94.8,379.3 135.9,339.0 191.4,272.8 216.6,256.7 237.7,228.2 257.4,215.0 277.5,201.2 304.2,176.1"/>
+<circle cx="94.8" cy="379.3" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="135.9" cy="339.0" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="191.4" cy="272.8" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="216.6" cy="256.7" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="237.7" cy="228.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="257.4" cy="215.0" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="277.5" cy="201.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="304.2" cy="176.1" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
 <text x="225.0" y="436" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Router's Predicted P(LLM passes)</text>
 <text x="32" y="249.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 32 249.0)">Actual LLM Pass Rate</text>
 <polygon points="524.0,379.5 799.5,104.0 814.0,104.0 814.0,118.5 538.5,394.0 524.0,394.0" fill="#10b981" fill-opacity="0.11"/>
@@ -74,18 +74,18 @@
 <rect x="524" y="104" width="290" height="290" fill="none" stroke="#cbd5e1"/>
 <line x1="524" y1="394" x2="814" y2="104" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
 <text x="524" y="92" font-size="13" font-weight="700" fill="#0f172a">2. Forecasting Silent-Flaw Risk (Wrong Patch)</text>
-<rect x="534" y="114" width="114" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="591" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">ECE = 0.049</text>
-<text x="536" y="152" font-size="10.5" fill="#047857">Flags LLMs likely to fail silently</text>
+<rect x="534" y="114" width="118" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="593" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">ECE = 0.021</text>
+<text x="536" y="152" font-size="10.5" fill="#047857">Learned r3 head: AUC = 0.821</text>
 <text x="536" y="166" font-size="10" fill="#64748b">Drives safety vetoes &amp; test checks</text>
-<text x="806" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=10,059 LLM runs (6 bins)</text>
-<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="634.3,258.3 677.7,218.1 704.4,211.8 729.3,190.5 752.8,189.5 778.8,149.1"/>
-<circle cx="634.3" cy="258.3" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="677.7" cy="218.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="704.4" cy="211.8" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="729.3" cy="190.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="752.8" cy="189.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="778.8" cy="149.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<text x="806" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=28,012 LLM runs (6 bins)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="633.3,281.7 714.7,195.1 748.5,171.1 774.0,138.0 789.3,122.4 798.9,108.3"/>
+<circle cx="633.3" cy="281.7" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="714.7" cy="195.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="748.5" cy="171.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="774.0" cy="138.0" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="789.3" cy="122.4" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="798.9" cy="108.3" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
 <text x="669.0" y="436" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Router's Predicted P(silent flaw | fail)</text>
 <text x="476" y="249.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 476 249.0)">Actual LLM Silent-Flaw Rate</text>
 </svg>
