@@ -1,6 +1,8 @@
 # CDEngine — Calibrated Decision Engine
 
-A **tiny (~15 KB WebAssembly + ~105 KB `.safetensors`)**, open-world **Bayesian Multidimensional Item Response Theory (MIRT)** decision & calibration engine that matches tasks to actors (LLMs, tools, subagents, or effectors) under calibrated uncertainty.
+A **tiny (~14.5 KB WebAssembly + ~95 KB `.safetensors`)**, open-world **Bayesian Multidimensional Item Response Theory (MIRT)** decision & calibration engine that matches tasks to actors (LLMs, tools, subagents, or effectors) under calibrated uncertainty.
+
+- **Pre-trained Weights on Hugging Face:** [`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1) (`coding-agent-v1-public-2026-r2`)
 
 Unlike closed-world classifiers that guess among a fixed list of models seen at training time, CDEngine separates **task demand** from **actor capability** and treats **negative space** (unknown actors, silent flaws, irreversible actions, and missing context) as first-class mathematics:
 
@@ -16,7 +18,7 @@ Domain knowledge lives cleanly inside swappable **Packs** under `packs/`:
 
 | Pack | Status | Scope |
 | --- | --- | --- |
-| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **v1 shipped** | Multi-language coding subagents & model routing (trained 100% on public benchmarks across 10 labs; includes `model.safetensors`, `config.json`, `router-core.wasm`, JSON artifacts, and pure-Python loader). |
+| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **v1 shipped** ([`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)) | Multi-language coding subagents & model routing (trained 100% on public benchmarks across 10 labs; includes `model.safetensors`, `config.json`, `router-core.wasm`, JSON artifacts, and pure-Python loader). |
 | `personal-assistant-v1` | Planned | Email, calendar, web shopping, research — reversibility-weighted action routing & confirmation gating. |
 | `markets-analysis-v1` | Planned | Analytical synthesis & tool verification with calibrated epistemic uncertainty. |
 | `physical-ops-v1` | Planned | Smart-home / actuator dispatch with strict irreversibility & human-in-the-loop vetoes. |
