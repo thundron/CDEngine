@@ -59,11 +59,11 @@ Trained **100% exclusively on public, citable benchmarks** (22,667 verified outc
 
 Reproducible directly from `router-core.wasm` + `zig build run-train` + cached public benchmarks via `node train/generate-charts.mjs`:
 
-![CDE-Cortex-1 Cost vs. Pass Rate Pareto Frontier](charts/pareto-cost-quality.svg)
+![Routed Cascade vs. 11 Single LLMs Cost-Quality Pareto Frontier](charts/pareto-cost-quality.svg)
 
-![Strict Out-of-Fold Calibration Reliability Curve](charts/calibration-reliability.svg)
+![Router Pre-Execution Pass and Silent-Flaw Calibration](charts/calibration-reliability.svg)
 
-![10-Lab Leave-One-Lab-Out CAT Onboarding](charts/cat-lolo-convergence.svg)
+![Onboarding 10 Unseen AI Labs in 12 Adaptive Probes Without Retraining](charts/cat-lolo-convergence.svg)
 
 ## Usage
 

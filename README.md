@@ -54,11 +54,11 @@ node train/generate-charts.mjs
 
 Evaluated strictly on 5-fold unseen repos via native `zig build run-train` & `router-core.wasm` across 22,667 public benchmark outcomes (`SWE-bench Verified + Multilingual`, `Terminal-Bench 2.0`, `Multi-SWE-bench`):
 
-![CDE-Cortex-1 Cost vs. Pass Rate Pareto Frontier](packs/coding-agent-v1/charts/pareto-cost-quality.svg)
+![Routed Cascade vs. 11 Single LLMs Cost-Quality Pareto Frontier](packs/coding-agent-v1/charts/pareto-cost-quality.svg)
 
-![Strict Out-of-Fold Calibration Reliability](packs/coding-agent-v1/charts/calibration-reliability.svg)
+![Router Pre-Execution Pass and Silent-Flaw Calibration](packs/coding-agent-v1/charts/calibration-reliability.svg)
 
-![10-Lab Leave-One-Lab-Out CAT Onboarding](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
+![Onboarding 10 Unseen AI Labs in 12 Adaptive Probes Without Retraining](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
 
 ### Python Inference (`model.safetensors` — Zero External Dependencies)
 

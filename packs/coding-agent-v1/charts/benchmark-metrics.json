@@ -75,25 +75,33 @@
         "lambdaCost": 10,
         "passRate": 0.49874371859296485,
         "avgCost": 0.04898249007537688,
-        "cascadeRate": 0
+        "cascadeRate": 0,
+        "stage1PassRate": 0.49874371859296485,
+        "escalatedRate": 0
       },
       {
         "lambdaCost": 4,
         "passRate": 0.7311557788944724,
         "avgCost": 0.08373848555527641,
-        "cascadeRate": 0
+        "cascadeRate": 0,
+        "stage1PassRate": 0.7311557788944724,
+        "escalatedRate": 0
       },
       {
         "lambdaCost": 0.1,
         "passRate": 0.7336683417085427,
         "avgCost": 0.14064743220854262,
-        "cascadeRate": 0
+        "cascadeRate": 0,
+        "stage1PassRate": 0.7336683417085427,
+        "escalatedRate": 0
       },
       {
         "lambdaCost": 0.05,
         "passRate": 0.7386934673366834,
         "avgCost": 0.248889585346734,
-        "cascadeRate": 0
+        "cascadeRate": 0,
+        "stage1PassRate": 0.7386934673366834,
+        "escalatedRate": 0
       }
     ],
     "cascadeCurve": [
@@ -101,37 +109,49 @@
         "lambdaCost": 6,
         "passRate": 0.6896984924623115,
         "avgCost": 0.0840275881180905,
-        "cascadeRate": 0.27386934673366836
+        "cascadeRate": 0.27386934673366836,
+        "stage1PassRate": 0.6155778894472361,
+        "escalatedRate": 0.13442211055276382
       },
       {
         "lambdaCost": 4,
         "passRate": 0.7474874371859297,
         "avgCost": 0.09332438348994972,
-        "cascadeRate": 0.5829145728643216
+        "cascadeRate": 0.5829145728643216,
+        "stage1PassRate": 0.6155778894472361,
+        "escalatedRate": 0.25251256281407036
       },
       {
         "lambdaCost": 2.5,
         "passRate": 0.7512562814070352,
         "avgCost": 0.09813698847236178,
-        "cascadeRate": 0.7198492462311558
+        "cascadeRate": 0.7198492462311558,
+        "stage1PassRate": 0.5741206030150754,
+        "escalatedRate": 0.3379396984924623
       },
       {
         "lambdaCost": 1.5,
         "passRate": 0.7751256281407035,
         "avgCost": 0.1503757778919598,
-        "cascadeRate": 0.9547738693467337
+        "cascadeRate": 0.9547738693467337,
+        "stage1PassRate": 0.5665829145728644,
+        "escalatedRate": 0.4183417085427136
       },
       {
         "lambdaCost": 0.35,
         "passRate": 0.8090452261306532,
         "avgCost": 0.19509520194974886,
-        "cascadeRate": 1
+        "cascadeRate": 1,
+        "stage1PassRate": 0.7311557788944724,
+        "escalatedRate": 0.26884422110552764
       },
       {
         "lambdaCost": 0.1,
         "passRate": 0.8103015075376885,
         "avgCost": 0.19991404498994989,
-        "cascadeRate": 1
+        "cascadeRate": 1,
+        "stage1PassRate": 0.7324120603015075,
+        "escalatedRate": 0.2675879396984925
       }
     ],
     "bestSingle": {
@@ -144,7 +164,9 @@
       "lambdaCost": 0.1,
       "passRate": 0.8103015075376885,
       "avgCost": 0.19991404498994989,
-      "cascadeRate": 1
+      "cascadeRate": 1,
+      "stage1PassRate": 0.7324120603015075,
+      "escalatedRate": 0.2675879396984925
     }
   },
   "calClean": {

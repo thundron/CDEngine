@@ -1,88 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="446" viewBox="0 0 860 446" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-<rect width="860" height="446" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Probabilities You Can Trust on Unseen Repos (ECE = 0.023)</text>
-<text x="28" y="55" font-size="12.5" fill="#475569">Strict 5-fold out-of-fold evaluation (encoder + arms retrained per fold) across SWE-bench, Terminal-Bench 2.0 &amp; Multi-SWE-bench</text>
-<polygon points="78.0,371.5 353.5,96.0 368.0,96.0 368.0,110.5 92.5,386.0 78.0,386.0" fill="#10b981" fill-opacity="0.11"/>
-<line x1="78" y1="386.0" x2="368" y2="386.0" stroke="#eef2f6"/>
-<line x1="78.0" y1="96" x2="78.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="390.0" text-anchor="end" font-size="11" fill="#64748b">0%</text>
-<text x="78.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
-<line x1="78" y1="328.0" x2="368" y2="328.0" stroke="#eef2f6"/>
-<line x1="136.0" y1="96" x2="136.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="332.0" text-anchor="end" font-size="11" fill="#64748b">20%</text>
-<text x="136.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
-<line x1="78" y1="270.0" x2="368" y2="270.0" stroke="#eef2f6"/>
-<line x1="194.0" y1="96" x2="194.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="274.0" text-anchor="end" font-size="11" fill="#64748b">40%</text>
-<text x="194.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
-<line x1="78" y1="212.0" x2="368" y2="212.0" stroke="#eef2f6"/>
-<line x1="252.0" y1="96" x2="252.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="216.0" text-anchor="end" font-size="11" fill="#64748b">60%</text>
-<text x="252.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">60%</text>
-<line x1="78" y1="154.0" x2="368" y2="154.0" stroke="#eef2f6"/>
-<line x1="310.0" y1="96" x2="310.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="158.0" text-anchor="end" font-size="11" fill="#64748b">80%</text>
-<text x="310.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">80%</text>
-<line x1="78" y1="96.0" x2="368" y2="96.0" stroke="#eef2f6"/>
-<line x1="368.0" y1="96" x2="368.0" y2="386" stroke="#eef2f6"/>
-<text x="69" y="100.0" text-anchor="end" font-size="11" fill="#64748b">100%</text>
-<text x="368.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">100%</text>
-<rect x="78" y="96" width="290" height="290" fill="none" stroke="#cbd5e1"/>
-<line x1="78" y1="386" x2="368" y2="96" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
-<text x="78" y="84" font-size="13.5" font-weight="700" fill="#0f172a">1. Clean Pass Probability</text>
-<rect x="88" y="106" width="108" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="142" y="122" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2563eb">ECE = 0.023</text>
-<text x="360" y="378" text-anchor="end" font-size="10.5" fill="#64748b">n=22,667 (8 equal-mass bins)</text>
-<text x="92" y="146" font-size="10.5" fill="#047857">Shaded band = ±5% of ideal</text>
-<polyline fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="87.5,371.4 97.2,369.0 114.1,358.2 191.8,268.4 249.9,199.2 275.4,185.2 290.8,179.1 307.9,165.5"/>
-<circle cx="87.5" cy="371.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="97.2" cy="369.0" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="114.1" cy="358.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="191.8" cy="268.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="249.9" cy="199.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="275.4" cy="185.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="290.8" cy="179.1" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="307.9" cy="165.5" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<text x="223.0" y="428" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Predicted P(clean pass)</text>
-<text x="32" y="241.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 32 241.0)">Observed Pass Rate</text>
-<polygon points="508.0,371.5 783.5,96.0 798.0,96.0 798.0,110.5 522.5,386.0 508.0,386.0" fill="#10b981" fill-opacity="0.11"/>
-<line x1="508" y1="386.0" x2="798" y2="386.0" stroke="#eef2f6"/>
-<line x1="508.0" y1="96" x2="508.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="390.0" text-anchor="end" font-size="11" fill="#64748b">0%</text>
-<text x="508.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
-<line x1="508" y1="328.0" x2="798" y2="328.0" stroke="#eef2f6"/>
-<line x1="566.0" y1="96" x2="566.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="332.0" text-anchor="end" font-size="11" fill="#64748b">20%</text>
-<text x="566.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
-<line x1="508" y1="270.0" x2="798" y2="270.0" stroke="#eef2f6"/>
-<line x1="624.0" y1="96" x2="624.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="274.0" text-anchor="end" font-size="11" fill="#64748b">40%</text>
-<text x="624.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
-<line x1="508" y1="212.0" x2="798" y2="212.0" stroke="#eef2f6"/>
-<line x1="682.0" y1="96" x2="682.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="216.0" text-anchor="end" font-size="11" fill="#64748b">60%</text>
-<text x="682.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">60%</text>
-<line x1="508" y1="154.0" x2="798" y2="154.0" stroke="#eef2f6"/>
-<line x1="740.0" y1="96" x2="740.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="158.0" text-anchor="end" font-size="11" fill="#64748b">80%</text>
-<text x="740.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">80%</text>
-<line x1="508" y1="96.0" x2="798" y2="96.0" stroke="#eef2f6"/>
-<line x1="798.0" y1="96" x2="798.0" y2="386" stroke="#eef2f6"/>
-<text x="499" y="100.0" text-anchor="end" font-size="11" fill="#64748b">100%</text>
-<text x="798.0" y="404" text-anchor="middle" font-size="11" fill="#64748b">100%</text>
-<rect x="508" y="96" width="290" height="290" fill="none" stroke="#cbd5e1"/>
-<line x1="508" y1="386" x2="798" y2="96" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
-<text x="508" y="84" font-size="13.5" font-weight="700" fill="#0f172a">2. Silent Flaw Risk (Given Failure)</text>
-<rect x="518" y="106" width="108" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="572" y="122" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">ECE = 0.049</text>
-<text x="790" y="378" text-anchor="end" font-size="10.5" fill="#64748b">n=10,059 (6 equal-mass bins)</text>
-<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="618.3,250.3 661.7,210.1 688.4,203.8 713.3,182.5 736.8,181.5 762.8,141.1"/>
-<circle cx="618.3" cy="250.3" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="661.7" cy="210.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="688.4" cy="203.8" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="713.3" cy="182.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="736.8" cy="181.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="762.8" cy="141.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
-<text x="653.0" y="428" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Predicted P(silent flaw | fail)</text>
-<text x="462" y="241.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 462 241.0)">Observed Silent-Flaw Rate</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="456" viewBox="0 0 880 456" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<rect width="880" height="456" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any LLM, the Router Forecasts Its Pass &amp; Silent-Flaw Odds</text>
+<text x="28" y="55" font-size="12.5" fill="#475569">Pre-execution forecast accuracy across 39 candidate LLMs on unseen repos (strict 5-fold out-of-fold; dashed = perfect forecast)</text>
+<polygon points="80.0,379.5 355.5,104.0 370.0,104.0 370.0,118.5 94.5,394.0 80.0,394.0" fill="#10b981" fill-opacity="0.11"/>
+<line x1="80" y1="394.0" x2="370" y2="394.0" stroke="#eef2f6"/>
+<line x1="80.0" y1="104" x2="80.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="398.0" text-anchor="end" font-size="11" fill="#64748b">0%</text>
+<text x="80.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
+<line x1="80" y1="336.0" x2="370" y2="336.0" stroke="#eef2f6"/>
+<line x1="138.0" y1="104" x2="138.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="340.0" text-anchor="end" font-size="11" fill="#64748b">20%</text>
+<text x="138.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
+<line x1="80" y1="278.0" x2="370" y2="278.0" stroke="#eef2f6"/>
+<line x1="196.0" y1="104" x2="196.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="282.0" text-anchor="end" font-size="11" fill="#64748b">40%</text>
+<text x="196.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
+<line x1="80" y1="220.0" x2="370" y2="220.0" stroke="#eef2f6"/>
+<line x1="254.0" y1="104" x2="254.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="224.0" text-anchor="end" font-size="11" fill="#64748b">60%</text>
+<text x="254.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">60%</text>
+<line x1="80" y1="162.0" x2="370" y2="162.0" stroke="#eef2f6"/>
+<line x1="312.0" y1="104" x2="312.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="166.0" text-anchor="end" font-size="11" fill="#64748b">80%</text>
+<text x="312.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">80%</text>
+<line x1="80" y1="104.0" x2="370" y2="104.0" stroke="#eef2f6"/>
+<line x1="370.0" y1="104" x2="370.0" y2="394" stroke="#eef2f6"/>
+<text x="71" y="108.0" text-anchor="end" font-size="11" fill="#64748b">100%</text>
+<text x="370.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">100%</text>
+<rect x="80" y="104" width="290" height="290" fill="none" stroke="#cbd5e1"/>
+<line x1="80" y1="394" x2="370" y2="104" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="80" y="92" font-size="13" font-weight="700" fill="#0f172a">1. Forecasting Whether a Candidate LLM Will Pass</text>
+<rect x="90" y="114" width="114" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="147" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2563eb">ECE = 0.023</text>
+<text x="92" y="152" font-size="10.5" fill="#047857">Shaded band = ±5% of ideal</text>
+<text x="92" y="166" font-size="10" fill="#64748b">Avg error: 2.3% across 39 LLMs</text>
+<text x="362" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=22,667 LLM runs (8 bins)</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="89.5,379.4 99.2,377.0 116.1,366.2 193.8,276.4 251.9,207.2 277.4,193.2 292.8,187.1 309.9,173.5"/>
+<circle cx="89.5" cy="379.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="99.2" cy="377.0" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="116.1" cy="366.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="193.8" cy="276.4" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="251.9" cy="207.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="277.4" cy="193.2" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="292.8" cy="187.1" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="309.9" cy="173.5" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="225.0" y="436" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Router's Predicted P(LLM passes)</text>
+<text x="32" y="249.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 32 249.0)">Actual LLM Pass Rate</text>
+<polygon points="524.0,379.5 799.5,104.0 814.0,104.0 814.0,118.5 538.5,394.0 524.0,394.0" fill="#10b981" fill-opacity="0.11"/>
+<line x1="524" y1="394.0" x2="814" y2="394.0" stroke="#eef2f6"/>
+<line x1="524.0" y1="104" x2="524.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="398.0" text-anchor="end" font-size="11" fill="#64748b">0%</text>
+<text x="524.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
+<line x1="524" y1="336.0" x2="814" y2="336.0" stroke="#eef2f6"/>
+<line x1="582.0" y1="104" x2="582.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="340.0" text-anchor="end" font-size="11" fill="#64748b">20%</text>
+<text x="582.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
+<line x1="524" y1="278.0" x2="814" y2="278.0" stroke="#eef2f6"/>
+<line x1="640.0" y1="104" x2="640.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="282.0" text-anchor="end" font-size="11" fill="#64748b">40%</text>
+<text x="640.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
+<line x1="524" y1="220.0" x2="814" y2="220.0" stroke="#eef2f6"/>
+<line x1="698.0" y1="104" x2="698.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="224.0" text-anchor="end" font-size="11" fill="#64748b">60%</text>
+<text x="698.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">60%</text>
+<line x1="524" y1="162.0" x2="814" y2="162.0" stroke="#eef2f6"/>
+<line x1="756.0" y1="104" x2="756.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="166.0" text-anchor="end" font-size="11" fill="#64748b">80%</text>
+<text x="756.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">80%</text>
+<line x1="524" y1="104.0" x2="814" y2="104.0" stroke="#eef2f6"/>
+<line x1="814.0" y1="104" x2="814.0" y2="394" stroke="#eef2f6"/>
+<text x="515" y="108.0" text-anchor="end" font-size="11" fill="#64748b">100%</text>
+<text x="814.0" y="412" text-anchor="middle" font-size="11" fill="#64748b">100%</text>
+<rect x="524" y="104" width="290" height="290" fill="none" stroke="#cbd5e1"/>
+<line x1="524" y1="394" x2="814" y2="104" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="524" y="92" font-size="13" font-weight="700" fill="#0f172a">2. Forecasting Silent-Flaw Risk (Wrong Patch)</text>
+<rect x="534" y="114" width="114" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="591" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">ECE = 0.049</text>
+<text x="536" y="152" font-size="10.5" fill="#047857">Flags LLMs likely to fail silently</text>
+<text x="536" y="166" font-size="10" fill="#64748b">Drives safety vetoes &amp; test checks</text>
+<text x="806" y="386" text-anchor="end" font-size="10.5" fill="#64748b">n=10,059 LLM runs (6 bins)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="634.3,258.3 677.7,218.1 704.4,211.8 729.3,190.5 752.8,189.5 778.8,149.1"/>
+<circle cx="634.3" cy="258.3" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="677.7" cy="218.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="704.4" cy="211.8" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="729.3" cy="190.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="752.8" cy="189.5" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="778.8" cy="149.1" r="5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+<text x="669.0" y="436" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Router's Predicted P(silent flaw | fail)</text>
+<text x="476" y="249.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 476 249.0)">Actual LLM Silent-Flaw Rate</text>
 </svg>

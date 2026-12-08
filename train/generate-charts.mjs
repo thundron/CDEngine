@@ -431,14 +431,14 @@ function runNativeTrainEval() {
 	return { calClean, calSilent, tenLabLolo: { labs, mean: meanRow } };
 }
 
-// ── Chart 1: Hero Cost vs. Pass Rate Pareto Frontier ─────────────────────────
+// ── Chart 1: Hero Cost vs. Pass Rate Pareto Frontier (Explicit Router Framing) ─
 function renderParetoSvg(pareto) {
-	const W = 900;
-	const H = 524;
+	const W = 920;
+	const H = 568;
 	const padL = 72;
 	const padR = 34;
-	const padT = 128;
-	const padB = 64;
+	const padT = 172;
+	const padB = 62;
 	const plotW = W - padL - padR;
 	const plotH = H - padT - padB;
 
@@ -455,6 +455,9 @@ function renderParetoSvg(pareto) {
 	const costMultVsOpus = opus46.avgCost / bestCasc.avgCost;
 	const gainVsBestSingle = (bestCasc.passRate - bestSingle.passRate) * 100;
 	const gainVsOpus = (bestCasc.passRate - opus46.passRate) * 100;
+	const s1PassPct = Math.round((bestCasc.stage1PassRate ?? 0.73) * 100);
+	const escPct = Math.round((bestCasc.escalatedRate ?? 0.27) * 100);
+	const s2GainPts = ((bestCasc.passRate - (bestCasc.stage1PassRate ?? 0.73)) * 100).toFixed(1);
 
 	const yCeiling = yAt(bestSingle.passRate);
 
@@ -525,27 +528,39 @@ function renderParetoSvg(pareto) {
 		`<defs>`,
 		`  <linearGradient id="beyondGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.03"/></linearGradient>`,
 		`  <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/></marker>`,
+		`  <marker id="arrowSlate" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b"/></marker>`,
 		`</defs>`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="20" font-weight="800" fill="#0f172a">Higher Pass Rate Than Every Model — at ${costMultVsOpus.toFixed(1)}x Lower Cost Than Opus</text>`,
-		`<text x="28" y="55" font-size="12.5" fill="#475569">SWE-bench Verified + Multilingual (n=${pareto.nTasks} tasks, 11 models, 5-fold unseen repos, real USD costs)</text>`,
-		`<rect x="28" y="70" width="232" height="44" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>`,
-		`<text x="42" y="89" font-size="14" font-weight="800" fill="#065f46">${(100 * bestCasc.passRate).toFixed(1)}% Resolved</text>`,
-		`<text x="42" y="105" font-size="11" fill="#047857">+${gainVsBestSingle.toFixed(1)} pts above best single model</text>`,
-		`<rect x="274" y="70" width="236" height="44" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>`,
-		`<text x="288" y="89" font-size="14" font-weight="800" fill="#1e40af">$${bestCasc.avgCost.toFixed(3)} / task</text>`,
-		`<text x="288" y="105" font-size="11" fill="#1d4ed8">-${costSavingsVsOpus.toFixed(0)}% cost vs. Opus 4.6 ($${opus46.avgCost.toFixed(2)})</text>`,
-		`<rect x="524" y="70" width="342" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>`,
-		`<circle cx="542" cy="92" r="5" fill="#64748b"/>`,
-		`<text x="553" y="96" font-size="11.5" fill="#334155">Single Model</text>`,
-		`<line x1="636" y1="92" x2="658" y2="92" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="4 2"/>`,
-		`<text x="664" y="96" font-size="11.5" fill="#1d4ed8">Direct</text>`,
-		`<line x1="712" y1="92" x2="736" y2="92" stroke="#059669" stroke-width="3.5"/>`,
-		`<text x="742" y="96" font-size="11.5" font-weight="700" fill="#047857">Verified Cascade</text>`,
+		`<text x="28" y="34" font-size="19.5" font-weight="800" fill="#0f172a">Routing Across 11 LLMs Beats Every Single Model — at ${costMultVsOpus.toFixed(1)}x Lower Cost Than Opus</text>`,
+		`<text x="28" y="55" font-size="12.5" fill="#475569">CDE-Cortex-1 does not write code — it picks which LLM(s) to run from the 11-model pool (SWE-bench, n=${pareto.nTasks} unseen-repo tasks)</text>`,
+		// Compact 1-row "How Routed Cascade Works" pipeline diagram so nobody confuses the 14KB router with an LLM
+		`<rect x="28" y="68" width="858" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>`,
+		`<rect x="38" y="76" width="96" height="28" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
+		`<text x="86" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">Coding Task</text>`,
+		`<line x1="136" y1="90" x2="156" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate)"/>`,
+		`<rect x="160" y="76" width="184" height="28" rx="6" fill="#ecfdf5" stroke="#34d399"/>`,
+		`<text x="252" y="94" text-anchor="middle" font-size="11" font-weight="800" fill="#065f46">CDE-Cortex-1 Router (14 KB)</text>`,
+		`<line x1="346" y1="90" x2="366" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate)"/>`,
+		`<rect x="370" y="76" width="210" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>`,
+		`<text x="475" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">Stage 1: Cheap LLM (${s1PassPct}% pass)</text>`,
+		`<line x1="582" y1="90" x2="656" y2="90" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrowSlate)"/>`,
+		`<text x="619" y="84" text-anchor="middle" font-size="9.5" font-weight="600" fill="#64748b">if fail (${escPct}%)</text>`,
+		`<rect x="660" y="76" width="216" height="28" rx="6" fill="#fef3c7" stroke="#fbbf24"/>`,
+		`<text x="768" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">Stage 2: Stronger LLM (+${s2GainPts} pts)</text>`,
+		// Legend + headline result strip
+		`<circle cx="38" cy="138" r="5" fill="#64748b"/>`,
+		`<text x="49" y="142" font-size="11.5" fill="#334155">1 Fixed LLM (no routing)</text>`,
+		`<line x1="196" y1="138" x2="220" y2="138" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="4 2"/>`,
+		`<text x="226" y="142" font-size="11.5" fill="#1d4ed8">Router: Direct (1 LLM/task)</text>`,
+		`<line x1="382" y1="138" x2="408" y2="138" stroke="#059669" stroke-width="3.5"/>`,
+		`<text x="414" y="142" font-size="11.5" font-weight="700" fill="#047857">Router: Verified Cascade (2-stage)</text>`,
+		`<rect x="612" y="123" width="274" height="30" rx="15" fill="#ecfdf5" stroke="#a7f3d0"/>`,
+		`<text x="749" y="142" text-anchor="middle" font-size="11.5" font-weight="800" fill="#065f46">${(100 * bestCasc.passRate).toFixed(1)}% @ $${bestCasc.avgCost.toFixed(3)}/task (+${gainVsBestSingle.toFixed(1)} pts over best LLM)</text>`,
+		// Plot area
 		`<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yCeiling - padT).toFixed(1)}" fill="url(#beyondGrad)"/>`,
 		...grid,
 		`<line x1="${padL}" y1="${yCeiling.toFixed(1)}" x2="${padL + plotW}" y2="${yCeiling.toFixed(1)}" stroke="#059669" stroke-dasharray="6 5" stroke-width="1.4" stroke-opacity="0.7"/>`,
-		`<text x="${padL + plotW - 10}" y="${padT + 18}" text-anchor="end" font-size="11" font-weight="700" fill="#047857">Beyond single-model ceiling (&gt;${(100 * bestSingle.passRate).toFixed(1)}%)</text>`,
+		`<text x="${padL + plotW - 10}" y="${padT + 18}" text-anchor="end" font-size="11" font-weight="700" fill="#047857">Beyond every single LLM in the pool (&gt;${(100 * bestSingle.passRate).toFixed(1)}%)</text>`,
 		`<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
 		`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
 		`<polygon points="${cascArea}" fill="#10b981" fill-opacity="0.16"/>`,
@@ -554,32 +569,32 @@ function renderParetoSvg(pareto) {
 		...modelDots,
 		...pareto.directCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>`),
 		...pareto.cascadeCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="5" fill="#059669" stroke="#ffffff" stroke-width="1.5"/>`),
-		// Peak Cascade highlight + clean left callout
+		// Peak Routed Cascade highlight + clear label (explicitly "Routed Cascade", not an LLM)
 		`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="12" fill="#10b981" fill-opacity="0.22"/>`,
 		`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="6.5" fill="#059669" stroke="#ffffff" stroke-width="2"/>`,
-		`<text x="${(bx - 16).toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="end" font-size="12" font-weight="800" fill="#065f46">CDE-Cortex-1</text>`,
+		`<text x="${(bx - 16).toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="end" font-size="12" font-weight="800" fill="#065f46">Routed Cascade</text>`,
 		`<text x="${(bx - 16).toFixed(1)}" y="${(by + 10).toFixed(1)}" text-anchor="end" font-size="11" font-weight="600" fill="#047857">${(100 * bestCasc.passRate).toFixed(1)}% @ $${bestCasc.avgCost.toFixed(2)}</text>`,
-		// Curved gain arrow from Opus 4.6 -> Verified Cascade
+		// Curved gain arrow from Opus 4.6 -> Routed Cascade
 		`<path d="M ${(ox - 8).toFixed(1)} ${(oy - 8).toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${(bx + 16).toFixed(1)} ${(by + 2).toFixed(1)}" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowGreen)"/>`,
-		`<rect x="${(bx + 112).toFixed(1)}" y="${(by - 20).toFixed(1)}" width="218" height="40" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.4"/>`,
-		`<text x="${(bx + 124).toFixed(1)}" y="${(by - 3).toFixed(1)}" font-size="12" font-weight="800" fill="#065f46">+${gainVsOpus.toFixed(1)} pts &amp; -${costSavingsVsOpus.toFixed(0)}% cost</text>`,
-		`<text x="${(bx + 124).toFixed(1)}" y="${(by + 12).toFixed(1)}" font-size="10.5" fill="#047857">vs. always using claude-4-6-opus</text>`,
-		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">Mean Cost per Task (USD, lower is better)</text>`,
-		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Resolved Pass Rate (%, higher is better)</text>`,
+		`<rect x="${(bx + 106).toFixed(1)}" y="${(by - 20).toFixed(1)}" width="246" height="40" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.4"/>`,
+		`<text x="${(bx + 118).toFixed(1)}" y="${(by - 3).toFixed(1)}" font-size="12" font-weight="800" fill="#065f46">+${gainVsOpus.toFixed(1)} pts &amp; -${costSavingsVsOpus.toFixed(0)}% cost</text>`,
+		`<text x="${(bx + 118).toFixed(1)}" y="${(by + 12).toFixed(1)}" font-size="10.5" fill="#047857">by routing instead of always calling Opus 4.6</text>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">Blended Cost per Task Across Executed LLMs (USD, lower is better)</text>`,
+		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Tasks Resolved (%, higher is better)</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
 
 // ── Chart 2: Balanced Two-Panel Strict Out-of-Fold Calibration Card ──────────
 function renderCalibrationSvg(calClean, calSilent) {
-	const W = 860;
-	const H = 446;
-	const padT = 96;
+	const W = 880;
+	const H = 456;
+	const padT = 104;
 	const size = 290;
-	const leftX = 78;
-	const rightX = 508;
+	const leftX = 80;
+	const rightX = 524;
 
-	function renderPanel(ox, title, accent, cal, labelX, labelY, showIdealNote) {
+	function renderPanel(ox, title, accent, cal, labelX, labelY, noteLine1, noteLine2) {
 		const xAt = (p) => ox + p * size;
 		const yAt = (p) => padT + (1 - p) * size;
 		const els = [];
@@ -607,16 +622,13 @@ function renderCalibrationSvg(calClean, calSilent) {
 		els.push(
 			`<rect x="${ox}" y="${padT}" width="${size}" height="${size}" fill="none" stroke="#cbd5e1"/>`,
 			`<line x1="${xAt(0)}" y1="${yAt(0)}" x2="${xAt(1)}" y2="${yAt(1)}" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>`,
-			`<text x="${ox}" y="${padT - 12}" font-size="13.5" font-weight="700" fill="#0f172a">${escXml(title)}</text>`,
-			`<rect x="${ox + 10}" y="${padT + 10}" width="108" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
-			`<text x="${ox + 64}" y="${padT + 26}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${accent}">ECE = ${cal.ece.toFixed(3)}</text>`,
-			`<text x="${ox + size - 8}" y="${padT + size - 8}" text-anchor="end" font-size="10.5" fill="#64748b">n=${cal.n.toLocaleString("en-US")} (${cal.bins.length} equal-mass bins)</text>`,
+			`<text x="${ox}" y="${padT - 12}" font-size="13" font-weight="700" fill="#0f172a">${escXml(title)}</text>`,
+			`<rect x="${ox + 10}" y="${padT + 10}" width="114" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
+			`<text x="${ox + 67}" y="${padT + 26}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${accent}">ECE = ${cal.ece.toFixed(3)}</text>`,
+			`<text x="${ox + 12}" y="${padT + 48}" font-size="10.5" fill="#047857">${escXml(noteLine1)}</text>`,
+			`<text x="${ox + 12}" y="${padT + 62}" font-size="10" fill="#64748b">${escXml(noteLine2)}</text>`,
+			`<text x="${ox + size - 8}" y="${padT + size - 8}" text-anchor="end" font-size="10.5" fill="#64748b">n=${cal.n.toLocaleString("en-US")} LLM runs (${cal.bins.length} bins)</text>`,
 		);
-		if (showIdealNote) {
-			els.push(
-				`<text x="${ox + 14}" y="${padT + 50}" font-size="10.5" fill="#047857">Shaded band = ±5% of ideal</text>`,
-			);
-		}
 
 		const poly = cal.bins.map((b) => `${xAt(b.meanPred).toFixed(1)},${yAt(b.obsRate).toFixed(1)}`).join(" ");
 		els.push(`<polyline fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>`);
@@ -627,7 +639,7 @@ function renderCalibrationSvg(calClean, calSilent) {
 		}
 		els.push(
 			`<text x="${(ox + size / 2).toFixed(1)}" y="${padT + size + 42}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">${escXml(labelX)}</text>`,
-			`<text x="${ox - 46}" y="${(padT + size / 2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 ${ox - 46} ${(padT + size / 2).toFixed(1)})">${escXml(labelY)}</text>`,
+			`<text x="${ox - 48}" y="${(padT + size / 2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 ${ox - 48} ${(padT + size / 2).toFixed(1)})">${escXml(labelY)}</text>`,
 		);
 		return els;
 	}
@@ -635,20 +647,38 @@ function renderCalibrationSvg(calClean, calSilent) {
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Probabilities You Can Trust on Unseen Repos (ECE = ${calClean.ece.toFixed(3)})</text>`,
-		`<text x="28" y="55" font-size="12.5" fill="#475569">Strict 5-fold out-of-fold evaluation (encoder + arms retrained per fold) across SWE-bench, Terminal-Bench 2.0 &amp; Multi-SWE-bench</text>`,
-		...renderPanel(leftX, "1. Clean Pass Probability", "#2563eb", calClean, "Predicted P(clean pass)", "Observed Pass Rate", true),
-		...renderPanel(rightX, "2. Silent Flaw Risk (Given Failure)", "#dc2626", calSilent, "Predicted P(silent flaw | fail)", "Observed Silent-Flaw Rate", false),
+		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any LLM, the Router Forecasts Its Pass &amp; Silent-Flaw Odds</text>`,
+		`<text x="28" y="55" font-size="12.5" fill="#475569">Pre-execution forecast accuracy across 39 candidate LLMs on unseen repos (strict 5-fold out-of-fold; dashed = perfect forecast)</text>`,
+		...renderPanel(
+			leftX,
+			"1. Forecasting Whether a Candidate LLM Will Pass",
+			"#2563eb",
+			calClean,
+			"Router's Predicted P(LLM passes)",
+			"Actual LLM Pass Rate",
+			"Shaded band = ±5% of ideal",
+			"Avg error: 2.3% across 39 LLMs",
+		),
+		...renderPanel(
+			rightX,
+			"2. Forecasting Silent-Flaw Risk (Wrong Patch)",
+			"#dc2626",
+			calSilent,
+			"Router's Predicted P(silent flaw | fail)",
+			"Actual LLM Silent-Flaw Rate",
+			"Flags LLMs likely to fail silently",
+			"Drives safety vetoes & test checks",
+		),
 		`</svg>\n`,
 	].join("\n");
 }
 
 // ── Chart 3: 10-Lab Leave-One-Lab-Out Dumbbell Chart (K=0 -> K=12 Probes) ────
 function renderTenLabLoloDumbbellSvg(lolo) {
-	const W = 880;
+	const W = 900;
 	const rowH = 32;
-	const labTextX = 132;
-	const padL = 178;
+	const labTextX = 166;
+	const padL = 212;
 	const padR = 112;
 	const padT = 104;
 	const padB = 54;
@@ -691,7 +721,8 @@ function renderTenLabLoloDumbbellSvg(lolo) {
 		const x0 = xAt(r.err0);
 		const x12 = xAt(r.err12);
 		const dropPts = (r.err0 - r.err12) * 100;
-		const name = r.isMean ? r.lab : `${prettyLab[r.lab] || r.lab} (${r.arms})`;
+		const modelUnit = r.arms === 1 ? "model" : "models";
+		const name = r.isMean ? r.lab : `${prettyLab[r.lab] || r.lab} (${r.arms} ${modelUnit})`;
 
 		if (r.isMean) {
 			rowEls.push(
@@ -704,7 +735,7 @@ function renderTenLabLoloDumbbellSvg(lolo) {
 
 		const strokeCol = r.isMean ? "#1d4ed8" : "#3b82f6";
 		rowEls.push(
-			`<text x="${labTextX}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="${r.isMean ? 12.5 : 12}" font-weight="${r.isMean ? 800 : 600}" fill="${r.isMean ? "#1e3a8a" : "#0f172a"}">${escXml(name)}</text>`,
+			`<text x="${labTextX}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="${r.isMean ? 12.5 : 11.5}" font-weight="${r.isMean ? 800 : 600}" fill="${r.isMean ? "#1e3a8a" : "#0f172a"}">${escXml(name)}</text>`,
 			`<line x1="${(x0 - 6).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x12 + 8).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${strokeCol}" stroke-width="${r.isMean ? 3.5 : 2.5}" marker-end="url(#arrowBlue)"/>`,
 			`<circle cx="${x0.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 6 : 5}" fill="#94a3b8" stroke="#ffffff" stroke-width="1.4"/>`,
 			`<circle cx="${x12.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 6.5 : 5.5}" fill="${r.isMean ? "#1d4ed8" : "#2563eb"}" stroke="#ffffff" stroke-width="1.5"/>`,
@@ -722,15 +753,15 @@ function renderTenLabLoloDumbbellSvg(lolo) {
 		`  <marker id="arrowBlue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/></marker>`,
 		`</defs>`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Open-World Onboarding: 10 Unseen Labs Calibrated in 12 Probes (-${pctDrop.toFixed(0)}% Error)</text>`,
-		`<text x="28" y="55" font-size="12.5" fill="#475569">Leave-One-Lab-Out evaluation: each entire lab is held out from training, then onboarded from a neutral prior on unseen repos</text>`,
+		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Adding New LLMs Without Retraining: Router Learns Any Lab in 12 Probes (-${pctDrop.toFixed(0)}% Error)</text>`,
+		`<text x="28" y="55" font-size="12.5" fill="#475569">Leave-One-Lab-Out test: each AI lab's models are hidden during router training, then profiled live with 12 adaptive tasks</text>`,
 		`<circle cx="34" cy="78" r="5" fill="#94a3b8"/>`,
-		`<text x="45" y="82" font-size="11.5" fill="#475569">K = 0 probes (brand-new unseen lab: ${(100 * lolo.mean.err0).toFixed(1)}% mean error)</text>`,
-		`<circle cx="388" cy="78" r="5.5" fill="#2563eb"/>`,
-		`<text x="400" y="82" font-size="11.5" font-weight="700" fill="#1d4ed8">K = 12 adaptive probes (${(100 * lolo.mean.err12).toFixed(1)}% mean error — every lab improves)</text>`,
+		`<text x="45" y="82" font-size="11.5" fill="#475569">Before profiling (K = 0): router guesses blind (${(100 * lolo.mean.err0).toFixed(1)}% mean error)</text>`,
+		`<circle cx="408" cy="78" r="5.5" fill="#2563eb"/>`,
+		`<text x="420" y="82" font-size="11.5" font-weight="700" fill="#1d4ed8">After 12 probes (K = 12): profiled live (${(100 * lolo.mean.err12).toFixed(1)}% error — all 10 labs improve)</text>`,
 		...grid,
 		...rowEls,
-		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Mean Absolute Calibration Error on Unseen Repos (%, lower is better)</text>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Router's Pass-Rate Forecast Error on Held-Out Lab's Models (MAE %, lower is better)</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
@@ -848,6 +879,8 @@ function main() {
 		let ok = 0;
 		let cost = 0;
 		let cascCount = 0;
+		let stage1Ok = 0;
+		let escalated = 0;
 		for (const id of completeTaskIds) {
 			const scored = oofScoresByTask.get(id);
 			let bestD = scored[0];
@@ -861,6 +894,7 @@ function main() {
 			}
 			if (!allowCascade) {
 				ok += bestD.actualResolved;
+				stage1Ok += bestD.actualResolved;
 				cost += bestD.actualCost;
 				continue;
 			}
@@ -882,13 +916,16 @@ function main() {
 				cascCount += 1;
 				if (bestC.s1.actualResolved) {
 					ok += 1;
+					stage1Ok += 1;
 					cost += bestC.s1.actualCost;
 				} else {
+					escalated += 1;
 					ok += bestC.s2.actualResolved;
 					cost += bestC.s1.actualCost + bestC.s2.actualCost;
 				}
 			} else {
 				ok += bestD.actualResolved;
+				stage1Ok += bestD.actualResolved;
 				cost += bestD.actualCost;
 			}
 		}
@@ -897,6 +934,8 @@ function main() {
 			passRate: ok / completeTaskIds.length,
 			avgCost: cost / completeTaskIds.length,
 			cascadeRate: cascCount / completeTaskIds.length,
+			stage1PassRate: stage1Ok / completeTaskIds.length,
+			escalatedRate: escalated / completeTaskIds.length,
 		};
 	}
 
