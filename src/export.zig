@@ -24,9 +24,9 @@ const SULEN: usize = math.upperLen(DS1);
 const ACTIVE_TEXT_AXES: usize = 8;
 
 const PRIOR_ALPHA_VAR: f64 = 2.25;
-const PRIOR_AXIS_VAR: f64 = 0.12;
-const SILENT_ALPHA_VAR: f64 = 1.50;
-const SILENT_AXIS_VAR: f64 = 0.15;
+const PRIOR_AXIS_VAR: f64 = 0.03;
+const SILENT_ALPHA_VAR: f64 = 0.55;
+const SILENT_AXIS_VAR: f64 = 0.03;
 
 const AXIS_NAMES = [D][]const u8{
     "reasoning_depth",
@@ -817,13 +817,13 @@ pub fn main(init: std.process.Init) !void {
     for (1..D1) |i| prior_clean_cov[math.upperIndex(D1, i, i)] = PRIOR_AXIS_VAR;
 
     var prior_sf_mean: [DS1]f64 = @splat(0.0);
-    prior_sf_mean[0] = -0.35;
+    prior_sf_mean[0] = -0.75;
     var prior_sf_cov: [SULEN]f64 = @splat(0.0);
     prior_sf_cov[math.upperIndex(DS1, 0, 0)] = SILENT_ALPHA_VAR;
     for (1..DS1) |i| prior_sf_cov[math.upperIndex(DS1, i, i)] = SILENT_AXIS_VAR;
 
     // 8. Serialize `<out_dir>/router-encoder.json`
-    const encoder_id = "coding-agent-v1-public-2026";
+    const encoder_id = "coding-agent-v1-public-2026-r2";
     var enc_buf: std.ArrayList(u8) = .empty;
     try enc_buf.appendSlice(arena, "{\n");
     try enc_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");

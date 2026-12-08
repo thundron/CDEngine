@@ -22,7 +22,7 @@ This pack ships in **both** native Hugging Face binary **`.safetensors`** format
 
 $$\mathrm{logit}\,P(\text{clean pass} \mid x, a) = \alpha_a + \theta_a^\top \phi(x) - b(x)$$
 
-- **Open-world capability model:** Any unseen model from any unseen lab starts on a price-blind, lab-blind hierarchical neutral prior (`var(alpha) = 2.25`, `var(theta) = 0.12`) and calibrates in 8–15 D-optimal adaptive probes (CAT).
+- **Open-world capability model:** Any unseen model from any unseen lab starts on a price-blind, lab-blind hierarchical neutral prior (`var(alpha) = 2.25`, `var(theta) = 0.03`) and calibrates in 8–15 D-optimal adaptive probes (CAT).
 - **3-class risk awareness:** Explicit `clean_pass`, `honest_fail`, and conditional `silent_flaw` posteriors drive hard safety vetoes, fail-closed abstention (`abstain_or_split`), and verified two-stage cascades.
 - **4-Channel Unlimited-Context Digest:** Linear-time ($O(L)$) feature extraction across brief/risk contract, bounded static codebase digest, $O(1)$ streaming session counters, and two-phase `recon_then_reroute` — avoiding the transformer context wall.
 
