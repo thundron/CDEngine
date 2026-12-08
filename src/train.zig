@@ -893,6 +893,45 @@ fn loadFiles(
     };
 }
 
+fn printQuantileBins(
+    allocator: std.mem.Allocator,
+    out: *Io.Writer,
+    tag: []const u8,
+    scores: []const f64,
+    labels: []const f64,
+    num_bins: usize,
+) !void {
+    const n = scores.len;
+    if (n == 0) return;
+    const pairs = try allocator.alloc(Pair, n);
+    defer allocator.free(pairs);
+    for (0..n) |i| pairs[i] = .{ .score = scores[i], .label = labels[i] };
+    std.mem.sort(Pair, pairs, {}, struct {
+        fn less(_: void, a: Pair, b: Pair) bool {
+            return a.score < b.score;
+        }
+    }.less);
+    var q_ece: f64 = 0.0;
+    const nf: f64 = @floatFromInt(n);
+    for (0..num_bins) |b| {
+        const lo = (b * n) / num_bins;
+        const hi = ((b + 1) * n) / num_bins;
+        if (hi <= lo) continue;
+        var p_sum: f64 = 0.0;
+        var y_sum: f64 = 0.0;
+        for (lo..hi) |i| {
+            p_sum += pairs[i].score;
+            y_sum += pairs[i].label;
+        }
+        const cnt: f64 = @floatFromInt(hi - lo);
+        const mp = p_sum / cnt;
+        const orate = y_sum / cnt;
+        q_ece += (cnt / nf) * @abs(mp - orate);
+        try out.print("  {s}_BIN idx={d} n={d} pred={d:.6} obs={d:.6}\n", .{ tag, b, hi - lo, mp, orate });
+    }
+    try out.print("  {s}_SUMMARY n={d} q_ece={d:.6}\n", .{ tag, n, q_ece });
+}
+
 fn evalSuite5Fold(
     arena: std.mem.Allocator,
     out: *Io.Writer,
@@ -900,6 +939,7 @@ fn evalSuite5Fold(
     suite: LoadedSuite,
     cfg: TrainConfig,
     eval_silent_flaw: bool,
+    dump_cal: bool,
 ) !void {
     const train_mask = try arena.alloc(bool, suite.tasks.len);
     const arm_posts = try arena.alloc(ArmPosterior, suite.arms.len);
@@ -994,11 +1034,24 @@ fn evalSuite5Fold(
     if (tier_auc > 0.0) try out.print("  E/H-AUC={d:.4}", .{tier_auc});
     if (sf_auc > 0.0) try out.print("  SilentFlaw|Fail AUC={d:.4} (ECE={d:.4})", .{ sf_auc, sf_ece });
     try out.print("\n", .{});
+    if (dump_cal) {
+        try printQuantileBins(arena, out, "CAL_CLEAN", oof_s.items, oof_y.items, 8);
+        if (sf_y.items.len >= 20) {
+            try printQuantileBins(arena, out, "CAL_SILENT", sf_s.items, sf_y.items, 6);
+        }
+    }
 }
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const io = init.io;
+
+    var dump_cal = false;
+    var args_it = try init.minimal.args.iterateAllocator(arena);
+    _ = args_it.next();
+    while (args_it.next()) |arg| {
+        if (std.mem.eql(u8, arg, "--dump-cal")) dump_cal = true;
+    }
 
     var stdout_buf: [8192]u8 = undefined;
     var stdout_fw: Io.File.Writer = .init(.stdout(), io, &stdout_buf);
@@ -1020,11 +1073,11 @@ pub fn main(init: std.process.Init) !void {
     });
 
     try out.print("--- 1. Per-Family & Joint 5-Fold Unseen-Repo/Task Generalization (ZERO benchmark-name feature!) ---\n", .{});
-    try evalSuite5Fold(arena, out, "SWE-bench (800 tasks)", swe, .{}, false);
-    try evalSuite5Fold(arena, out, "Terminal-Bench 2.0 (89)", tb2, .{ .deconfound_scaffold = true }, true);
-    try evalSuite5Fold(arena, out, "Multi-SWE-bench (741)", msb, .{}, true);
-    try evalSuite5Fold(arena, out, "JOINT 3-FAMILY (Arm-only)", joint, .{ .use_struct = false, .use_text = false, .use_mirt = false }, false);
-    try evalSuite5Fold(arena, out, "JOINT 3-FAMILY (Equated)", joint, .{ .equate_families = true }, true);
+    try evalSuite5Fold(arena, out, "SWE-bench (800 tasks)", swe, .{}, false, false);
+    try evalSuite5Fold(arena, out, "Terminal-Bench 2.0 (89)", tb2, .{ .deconfound_scaffold = true }, true, false);
+    try evalSuite5Fold(arena, out, "Multi-SWE-bench (741)", msb, .{}, true, false);
+    try evalSuite5Fold(arena, out, "JOINT 3-FAMILY (Arm-only)", joint, .{ .use_struct = false, .use_text = false, .use_mirt = false }, false, false);
+    try evalSuite5Fold(arena, out, "JOINT 3-FAMILY (Equated)", joint, .{ .equate_families = true }, true, dump_cal);
     try out.print("\n", .{});
 
     // --- 2. 10-Lab Leave-One-Lab-Out CAT Recovery on the Joint Multi-Family Matrix ---

@@ -52,13 +52,13 @@ node train/generate-charts.mjs
 
 ## Out-of-Fold Benchmark Results (`coding-agent-v1`)
 
-Evaluated strictly on 5-fold unseen repos via the shipped `router-core.wasm` across 22,667 public benchmark outcomes (`SWE-bench Verified + Multilingual`, `Terminal-Bench 2.0`, `Multi-SWE-bench`):
+Evaluated strictly on 5-fold unseen repos via native `zig build run-train` & `router-core.wasm` across 22,667 public benchmark outcomes (`SWE-bench Verified + Multilingual`, `Terminal-Bench 2.0`, `Multi-SWE-bench`):
 
 ![CDE-Cortex-1 Cost vs. Pass Rate Pareto Frontier](packs/coding-agent-v1/charts/pareto-cost-quality.svg)
 
-![Out-of-Fold Calibration Reliability](packs/coding-agent-v1/charts/calibration-reliability.svg)
+![Strict Out-of-Fold Calibration Reliability](packs/coding-agent-v1/charts/calibration-reliability.svg)
 
-![Leave-One-Lab-Out CAT Convergence](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
+![10-Lab Leave-One-Lab-Out CAT Onboarding](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
 
 ### Python Inference (`model.safetensors` — Zero External Dependencies)
 
