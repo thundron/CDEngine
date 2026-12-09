@@ -280,6 +280,7 @@ const Encoder = struct {
     phi_text_scales: [D]f64,
     sf_bias: f64,
     sf_w_axis: [D_SILENT]f64,
+    sf_fam_off: [N_FAMILIES]f64,
 
     fn standardize(self: *const Encoder, raw: *const [N_STRUCT]f64) [N_STRUCT]f64 {
         var out: [N_STRUCT]f64 = undefined;
@@ -431,6 +432,7 @@ fn trainR3Encoder(
         .phi_text_scales = @splat(0.0),
         .sf_bias = 0.0,
         .sf_w_axis = @splat(0.0),
+        .sf_fam_off = @splat(0.0),
     };
     if (arm_only) return enc;
 
@@ -650,6 +652,7 @@ fn trainR3Encoder(
     }
 
     // Fit 3-class silent-flaw axis weights on training fold explicit failure rows
+    // with benchmark-family & scaffold fixed effects (matching export.zig).
     const sf_phis = try allocator.alloc([D_SILENT]f64, tasks.len);
     defer allocator.free(sf_phis);
     for (tasks, 0..) |*t, ti| {
@@ -667,6 +670,20 @@ fn trainR3Encoder(
     @memset(v_sfa, 0.0);
     const g_sfa = try allocator.alloc(f64, n_arms);
     defer allocator.free(g_sfa);
+    const sf_scaf = try allocator.alloc(f64, n_scaffolds);
+    defer allocator.free(sf_scaf);
+    @memset(sf_scaf, 0.0);
+    const m_sfs = try allocator.alloc(f64, n_scaffolds);
+    defer allocator.free(m_sfs);
+    @memset(m_sfs, 0.0);
+    const v_sfs = try allocator.alloc(f64, n_scaffolds);
+    defer allocator.free(v_sfs);
+    @memset(v_sfs, 0.0);
+    const g_sfs = try allocator.alloc(f64, n_scaffolds);
+    defer allocator.free(g_sfs);
+    var m_sff: [N_FAMILIES]f64 = @splat(0.0);
+    var v_sff: [N_FAMILIES]f64 = @splat(0.0);
+    var g_sff: [N_FAMILIES]f64 = undefined;
     var m_sfw: [D_SILENT]f64 = @splat(0.0);
     var v_sfw: [D_SILENT]f64 = @splat(0.0);
     var g_sfw: [D_SILENT]f64 = undefined;
@@ -677,15 +694,20 @@ fn trainR3Encoder(
         const lr: f64 = 0.04 / (1.0 + 0.008 * @as(f64, @floatFromInt(ep)));
         var g_sfb: f64 = 0.0;
         @memset(g_sfa, 0.0);
+        @memset(g_sfs, 0.0);
+        @memset(&g_sff, 0.0);
         @memset(&g_sfw, 0.0);
         for (train_obs) |o| {
             if (o.kind != .honest_fail and o.kind != .silent_flaw) continue;
-            var z = sf_arm[o.arm_idx] + enc.sf_bias;
+            const fi = tasks[o.task_idx].family_idx;
+            var z = sf_arm[o.arm_idx] + sf_scaf[o.scaffold_idx] + enc.sf_fam_off[fi] + enc.sf_bias;
             for (0..D_SILENT) |k| z += enc.sf_w_axis[k] * sf_phis[o.task_idx][k];
             const y: f64 = if (o.kind == .silent_flaw) 1.0 else 0.0;
             const r = o.inv_runs * (math.sigmoid(z) - y);
             g_sfb += r;
             g_sfa[o.arm_idx] += r;
+            g_sfs[o.scaffold_idx] += r;
+            g_sff[fi] += r;
             for (0..D_SILENT) |k| g_sfw[k] += r * sf_phis[o.task_idx][k];
         }
         const ef: f64 = @floatFromInt(ep);
@@ -696,12 +718,46 @@ fn trainR3Encoder(
         enc.sf_bias -= lr * (m_sfb / c1) / (@sqrt(v_sfb / c2) + 1e-8);
         adamUpdateSlice(&enc.sf_w_axis, &g_sfw, &m_sfw, &v_sfw, lr, 6.0, ep, 0, D_SILENT);
         adamUpdateSlice(sf_arm, g_sfa, m_sfa, v_sfa, lr * 1.2, 1.0, ep, 0, n_arms);
+        adamUpdateSlice(sf_scaf, g_sfs, m_sfs, v_sfs, lr * 1.2, 1.0, ep, 0, n_scaffolds);
+        adamUpdateSlice(&enc.sf_fam_off, &g_sff, &m_sff, &v_sff, lr * 1.2, 0.25, ep, 0, N_FAMILIES);
         var sa: f64 = 0.0;
         for (0..n_arms) |a| sa += sf_arm[a];
         const msa = sa / @max(1.0, @as(f64, @floatFromInt(n_arms)));
         for (0..n_arms) |a| sf_arm[a] -= msa;
         enc.sf_bias += msa;
+        if (n_scaffolds > 1) {
+            var ss: f64 = 0.0;
+            for (0..n_scaffolds) |s| ss += sf_scaf[s];
+            const mss = ss / @as(f64, @floatFromInt(n_scaffolds));
+            for (0..n_scaffolds) |s| sf_scaf[s] -= mss;
+            enc.sf_bias += mss;
+        }
+        var sf: f64 = 0.0;
+        for (0..N_FAMILIES) |fi| sf += enc.sf_fam_off[fi];
+        const msf = sf / @as(f64, @floatFromInt(N_FAMILIES));
+        for (0..N_FAMILIES) |fi| enc.sf_fam_off[fi] -= msf;
+        enc.sf_bias += msf;
     }
+    var tb2_scaf_sum: f64 = 0.0;
+    var tb2_scaf_w: f64 = 0.0;
+    var lhtb_scaf_sum: f64 = 0.0;
+    var lhtb_scaf_w: f64 = 0.0;
+    for (train_obs) |o| {
+        if (o.kind != .honest_fail and o.kind != .silent_flaw) continue;
+        const fi = tasks[o.task_idx].family_idx;
+        if (fi == 2) {
+            tb2_scaf_sum += o.inv_runs * sf_scaf[o.scaffold_idx];
+            tb2_scaf_w += o.inv_runs;
+        } else if (fi == 7) {
+            lhtb_scaf_sum += o.inv_runs * sf_scaf[o.scaffold_idx];
+            lhtb_scaf_w += o.inv_runs;
+        }
+    }
+    const tb2_eff = enc.sf_fam_off[2] + (if (tb2_scaf_w > 0.0) tb2_scaf_sum / tb2_scaf_w else 0.0);
+    const lhtb_eff = enc.sf_fam_off[7] + (if (lhtb_scaf_w > 0.0) lhtb_scaf_sum / lhtb_scaf_w else 0.0);
+    const interactive_sf_mean = 0.5 * (tb2_eff + lhtb_eff);
+    for (0..N_FAMILIES) |fi| enc.sf_fam_off[fi] -= interactive_sf_mean;
+    enc.sf_bias += interactive_sf_mean;
     return enc;
 }
 
@@ -994,7 +1050,6 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
     const prior_m: [D1]f64 = @splat(0.0);
     const prior_c = makeCleanPriorCov();
     var prior_sf_m: [DS1]f64 = @splat(0.0);
-    prior_sf_m[0] = -0.35;
     const prior_sf_c = makeSilentPriorCov();
 
     const c_means = try arena.alloc([D1]f64, suite.arms.len);
@@ -1030,7 +1085,7 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
             } else {
                 t_phis[ti] = enc.phiInt8(t);
                 t_diffs[ti] = enc.difficultyInt8(t);
-                var sfd: f64 = -enc.sf_bias;
+                var sfd: f64 = -enc.sf_bias - enc.sf_fam_off[t.family_idx];
                 for (0..D_SILENT) |k| {
                     t_sf_phis[ti][k] = t_phis[ti][SILENT_AXIS_INDICES[k]];
                     sfd -= enc.sf_w_axis[k] * t_sf_phis[ti][k];

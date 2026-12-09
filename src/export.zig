@@ -914,10 +914,16 @@ pub fn main(init: std.process.Init) !void {
         for (0..D_SILENT) |k| task_sf_phis[ti][k] = phi[SILENT_AXIS_INDICES[k]];
     }
 
-    // 6b. Fit real 3-class silent-flaw head (sf_bias, sf_w_axis) on explicit honest_fail vs silent_flaw rows!
+    // 6b. Fit real 3-class silent-flaw head (sf_bias, sf_w_axis, sf_fam_off, sf_scaf_off)
+    //     on explicit honest_fail vs silent_flaw rows, stripping benchmark-harness & scaffold
+    //     artifacts identically to the clean-pass head so hidden-test SWE-bench harnesses
+    //     (87-93% silent|fail) do not poison per-arm silent-flaw posteriors!
     var sf_bias: f64 = 0.0;
     const sf_kappa_verifier: f64 = 3.00;
     var sf_w_axis: [D_SILENT]f64 = @splat(0.0);
+    var sf_fam_off: [N_FAMILIES]f64 = @splat(0.0);
+    const sf_scaf_off = try arena.alloc(f64, n_scaffolds);
+    @memset(sf_scaf_off, 0.0);
     {
         const sf_arm_a = try arena.alloc(f64, arms.len);
         @memset(sf_arm_a, 0.0);
@@ -925,28 +931,41 @@ pub fn main(init: std.process.Init) !void {
         @memset(m_sfa, 0.0);
         const v_sfa = try arena.alloc(f64, arms.len);
         @memset(v_sfa, 0.0);
+        const m_sfs = try arena.alloc(f64, n_scaffolds);
+        @memset(m_sfs, 0.0);
+        const v_sfs = try arena.alloc(f64, n_scaffolds);
+        @memset(v_sfs, 0.0);
+        var m_sff: [N_FAMILIES]f64 = @splat(0.0);
+        var v_sff: [N_FAMILIES]f64 = @splat(0.0);
         var m_sfw: [D_SILENT]f64 = @splat(0.0);
         var v_sfw: [D_SILENT]f64 = @splat(0.0);
         var m_sfb: f64 = 0.0;
         var v_sfb: f64 = 0.0;
 
         const g_sfa = try arena.alloc(f64, arms.len);
+        const g_sfs = try arena.alloc(f64, n_scaffolds);
+        var g_sff: [N_FAMILIES]f64 = undefined;
         var g_sfw: [D_SILENT]f64 = undefined;
 
-        for (1..121) |ep| {
+        for (1..141) |ep| {
             const lr: f64 = 0.04 / (1.0 + 0.008 * @as(f64, @floatFromInt(ep)));
             var g_sfb: f64 = 0.0;
             @memset(g_sfa, 0.0);
+            @memset(g_sfs, 0.0);
+            @memset(&g_sff, 0.0);
             @memset(&g_sfw, 0.0);
 
             for (obs) |o| {
                 if (o.kind != .honest_fail and o.kind != .silent_flaw) continue;
-                var z = sf_arm_a[o.arm_idx] + sf_bias;
+                const fi = tasks[o.task_idx].family_idx;
+                var z = sf_arm_a[o.arm_idx] + sf_scaf_off[o.scaffold_idx] + sf_fam_off[fi] + sf_bias;
                 for (0..D_SILENT) |k| z += sf_w_axis[k] * task_sf_phis[o.task_idx][k];
                 const y: f64 = if (o.kind == .silent_flaw) 1.0 else 0.0;
                 const r = o.inv_runs * (math.sigmoid(z) - y);
                 g_sfb += r;
                 g_sfa[o.arm_idx] += r;
+                g_sfs[o.scaffold_idx] += r;
+                g_sff[fi] += r;
                 for (0..D_SILENT) |k| g_sfw[k] += r * task_sf_phis[o.task_idx][k];
             }
             const ef: f64 = @floatFromInt(ep);
@@ -957,13 +976,52 @@ pub fn main(init: std.process.Init) !void {
             sf_bias -= lr * (m_sfb / c1) / (@sqrt(v_sfb / c2) + 1e-8);
             adamUpdateSlice(&sf_w_axis, &g_sfw, &m_sfw, &v_sfw, lr, 6.0, ep, 0, D_SILENT);
             adamUpdateSlice(sf_arm_a, g_sfa, m_sfa, v_sfa, lr * 1.2, 1.0, ep, 0, arms.len);
+            adamUpdateSlice(sf_scaf_off, g_sfs, m_sfs, v_sfs, lr * 1.2, 1.0, ep, 0, n_scaffolds);
+            adamUpdateSlice(&sf_fam_off, &g_sff, &m_sff, &v_sff, lr * 1.2, 0.25, ep, 0, N_FAMILIES);
 
             var sa: f64 = 0.0;
             for (0..arms.len) |a| sa += sf_arm_a[a];
             const msa = sa / @max(1.0, @as(f64, @floatFromInt(arms.len)));
             for (0..arms.len) |a| sf_arm_a[a] -= msa;
             sf_bias += msa;
+
+            if (n_scaffolds > 1) {
+                var ss: f64 = 0.0;
+                for (0..n_scaffolds) |s| ss += sf_scaf_off[s];
+                const mss = ss / @as(f64, @floatFromInt(n_scaffolds));
+                for (0..n_scaffolds) |s| sf_scaf_off[s] -= mss;
+                sf_bias += mss;
+            }
+            var sf: f64 = 0.0;
+            for (0..N_FAMILIES) |fi| sf += sf_fam_off[fi];
+            const msf = sf / @as(f64, @floatFromInt(N_FAMILIES));
+            for (0..N_FAMILIES) |fi| sf_fam_off[fi] -= msf;
+            sf_bias += msf;
         }
+        // Center silent-flaw baseline on real interactive terminal-agent benchmarks
+        // (Terminal-Bench 2.0 [2] + LHTB 2.0 [7]) including their scaffold offsets,
+        // instead of hidden-test single-patch SWE harnesses.
+        var tb2_scaf_sum: f64 = 0.0;
+        var tb2_scaf_w: f64 = 0.0;
+        var lhtb_scaf_sum: f64 = 0.0;
+        var lhtb_scaf_w: f64 = 0.0;
+        for (obs) |o| {
+            if (o.kind != .honest_fail and o.kind != .silent_flaw) continue;
+            const fi = tasks[o.task_idx].family_idx;
+            if (fi == 2) {
+                tb2_scaf_sum += o.inv_runs * sf_scaf_off[o.scaffold_idx];
+                tb2_scaf_w += o.inv_runs;
+            } else if (fi == 7) {
+                lhtb_scaf_sum += o.inv_runs * sf_scaf_off[o.scaffold_idx];
+                lhtb_scaf_w += o.inv_runs;
+            }
+        }
+        const tb2_eff = sf_fam_off[2] + (if (tb2_scaf_w > 0.0) tb2_scaf_sum / tb2_scaf_w else 0.0);
+        const lhtb_eff = sf_fam_off[7] + (if (lhtb_scaf_w > 0.0) lhtb_scaf_sum / lhtb_scaf_w else 0.0);
+        const interactive_sf_mean = 0.5 * (tb2_eff + lhtb_eff);
+        for (0..N_FAMILIES) |fi| sf_fam_off[fi] -= interactive_sf_mean;
+        sf_bias += interactive_sf_mean;
+
         // Keep runtime verifier_weakness axis (index 7 -> phi[14]) gently positive since benchmarks hide verifiers
         sf_w_axis[7] = @max(sf_w_axis[7], 0.35);
     }
@@ -974,8 +1032,9 @@ pub fn main(init: std.process.Init) !void {
         task_sf_diffs[ti] = sf_d;
     }
 
-    try out.print("Learned encoder stats: b_bias={d:.4} max|w_b_text|={d:.4} phi_text_max0={d:.4} sf_bias={d:.4}\n", .{
+    try out.print("Learned encoder stats: b_bias={d:.4} max|w_b_text|={d:.4} phi_text_max0={d:.4} sf_bias={d:.4} sf_fam=[{d:.2},{d:.2},{d:.2},{d:.2},{d:.2},{d:.2},{d:.2},{d:.2}]\n", .{
         b_bias, b_text_scale * 127.0, phi_text_scales[0] * 127.0, sf_bias,
+        sf_fam_off[0], sf_fam_off[1], sf_fam_off[2], sf_fam_off[3], sf_fam_off[4], sf_fam_off[5], sf_fam_off[6], sf_fam_off[7],
     });
 
     // 7. Fit full 17-dim clean & 9-dim silent_flaw Laplace MAP posteriors for every public arm
@@ -985,13 +1044,12 @@ pub fn main(init: std.process.Init) !void {
     for (0..D) |k| prior_clean_cov[math.upperIndex(D1, k + 1, k + 1)] = PRIOR_AXIS_VARS[k];
 
     var prior_sf_mean: [DS1]f64 = @splat(0.0);
-    prior_sf_mean[0] = -0.35;
     var prior_sf_cov: [SULEN]f64 = @splat(0.0);
     prior_sf_cov[math.upperIndex(DS1, 0, 0)] = SILENT_ALPHA_VAR;
     for (1..DS1) |i| prior_sf_cov[math.upperIndex(DS1, i, i)] = SILENT_AXIS_VAR;
 
     // 8. Serialize `<out_dir>/router-encoder.json`
-    const encoder_id = "coding-agent-v1-public-2026-r3";
+    const encoder_id = "coding-agent-v1-public-2026-r3.1";
     var enc_buf: std.ArrayList(u8) = .empty;
     try enc_buf.appendSlice(arena, "{\n");
     try enc_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
@@ -1113,8 +1171,8 @@ pub fn main(init: std.process.Init) !void {
             a,
             task_sf_phis,
             task_sf_diffs,
-            null,
-            null,
+            &sf_fam_off,
+            sf_scaf_off,
             tasks,
             &prior_sf_mean,
             &prior_sf_cov,

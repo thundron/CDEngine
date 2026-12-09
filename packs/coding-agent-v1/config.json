@@ -2,7 +2,7 @@
   "model_type": "cdengine_bayesian_mirt",
   "schemaVersion": 1,
   "packId": "coding-agent-v1",
-  "encoderId": "coding-agent-v1-public-2026-r3",
+  "encoderId": "coding-agent-v1-public-2026-r3.1",
   "provenance": "100% public benchmarks (SWE-bench, Terminal-Bench 2.0, Multi-SWE-bench, SWE-rebench 2026, Longtail-SWE Nov 2026, LHTB 2.0 Dec 2026); zero private or personal data",
   "axes": [
     "reasoning_depth",
@@ -43,7 +43,7 @@
       7,
       14
     ],
-    "bias": -0.92785,
+    "bias": 0.24967,
     "kappaVerifier": 3
   },
   "resourceBase": {
