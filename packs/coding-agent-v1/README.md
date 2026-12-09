@@ -14,66 +14,65 @@ tags:
 
 # CDE-Cortex-1 (`coding-agent-v1`)
 
-First published domain pack of [**CDEngine (Calibrated Decision Engine)**](https://github.com/thundron/CDEngine) — a tiny, open-world Bayesian Multidimensional Item Response Theory (MIRT) decision & calibration engine that **routes coding tasks across external LLMs** (it does not write code itself).
+First published domain pack of [**CDEngine (Calibrated Decision Engine)**](https://github.com/thundron/CDEngine) — a tiny, open-world decision & calibration engine that **decides which AI coding models to call** (it does not write code itself).
 
 - **Hugging Face Model:** [`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)
-- **Source Code, Zig/WASM Core & CAT Suite:** [`github.com/thundron/CDEngine`](https://github.com/thundron/CDEngine)
-- **Encoder Release:** `coding-agent-v1-public-2026-r3` (`52,712` packed weights across `17` `F64`/`I8` tensors, `76` equated public frontier arms across `15` AI labs through Dec 2026)
+- **Source Code, Zig/WASM Core & Test Suite:** [`github.com/thundron/CDEngine`](https://github.com/thundron/CDEngine)
+- **Pack Specs:** `52,712` packed weights across `17` tensors (`~180 KB` `.safetensors` + `14.5 KB` zero-import WebAssembly core), calibrated on `76` public models across `15` AI labs through Dec 2026
 
-This pack ships in **both** native Hugging Face binary **`.safetensors`** format (`model.safetensors` ~180 KB + `config.json` ~15 KB) and portable zero-dependency **WebAssembly + JSON** (`router-core.wasm` 14.5 KB + `router-encoder.json` + `router-arms.json`) so it runs identically in Python ML stacks, Node.js, browsers, Cloudflare Workers, or embedded C/Rust/Zig binaries.
+This pack ships in **both** native Hugging Face **`.safetensors`** format (`model.safetensors` + `config.json`) and portable zero-dependency **WebAssembly + JSON** (`router-core.wasm` + `router-encoder.json` + `router-arms.json`), running identically in Python, Node.js, browsers, Cloudflare Workers, or native C/Rust/Zig binaries.
 
-## What's New in `r3` (Late-2026 Frontier Release)
-
-1. **6-Benchmark Public Corpus Through Dec 2026 (`58,040` Outcomes, `2,130` Tasks, `76` Arms, `15` Labs):** Adds `SWE-rebench 2026` (Python Spring + Multilingual July 2026, 5 runs/task), `Longtail-SWE` (Nov 2026, 13 hard languages: `Claude Opus 5.5`, `GPT-6.1 Sol`, `Kimi K3.1 Pro`, `DeepSeek V4.1 Flash`, `GLM 5.3 Flash`, `Qwen 3.8`), and `LHTB 2.0` (Dec 2026: `GPT-6-astra`, `Gemini 3.8 Flash`, `Grok 4.6`, `Hunyuan hy4`, `Doubao Seed 2.1 Pro`), fully equated across scaffolds and benchmark families.
-2. **Task-Equalized Adam + Fisher-Matched Regularization:** Fixed `r2`'s over-regularized dead hashed text layers (`max|w_b_text|: 0.011 -> 0.447`, `phi_text: 0.000 -> 0.145`) and removed `r2`'s noisy hardcoded `f[14] = -0.60` overwrite — jumping `SWE-rebench Python 2026` unseen-repo `PassAUC` from `0.546` (`r2`) to **`0.613`** (`+6.7 pts`, beating `Arm-Only` on **7 of 8 benchmark splits**).
-3. **Full 6-Cluster Language Specialization in $\phi(x)$:** Wired `lang_go_shell` and `lang_jvm` (`java`/`kotlin`/`scala`) into dedicated $\phi(x)$ axes alongside `rust`/`zig`, `c`/`cpp`, `ts`/`js`, and `python`, while removing curation-biased language offsets from global difficulty $b(x)$.
-4. **Learned 3-Class `silent_flaw` Head:** Replaced `r2`'s hardcoded `sf_w_axis` with weights trained directly on `28,012` explicit `silent_flaw` vs. `honest_fail` public trajectories (**`SilentFlaw|Fail AUC = 0.821`**, **`qECE = 0.021`**).
-5. **Cross-Lab Probit-Mills Cascade Diversity (`rSameLab = 0.80`, `rCrossLab = 0.66`):** Empirically calibrated truncated-normal Stage-2 survival model that exploits real cross-lab error decorrelation (`+42%` to `+50%` over same-model retries across all 2026 frontier benchmarks).
-
-## Model Summary
+## How CDE-Cortex-1 Works
 
 $$\mathrm{logit}\,P(\text{clean pass} \mid x, a) = \alpha_a + \theta_a^\top \phi(x) - b(x)$$
 
-- **Open-world capability model:** Any unseen model from any unseen lab starts on a price-blind, lab-blind hierarchical neutral prior ($\mathrm{Var}(\alpha) = 1.50$, $\mathrm{Var}(\theta_{\text{semantic}}) = 0.02$, $\mathrm{Var}(\theta_{\text{lang}}) = 0.08$) and calibrates live in 12 D-optimal adaptive probes (CAT).
-- **3-class risk awareness:** Explicit `clean_pass`, `honest_fail`, and conditional `silent_flaw` posteriors drive hard safety vetoes, fail-closed abstention (`abstain_or_split`), and verified cross-lab two-stage cascades.
-- **4-Channel Unlimited-Context Digest:** Linear-time ($O(L)$) feature extraction across brief/risk contract, bounded static codebase digest, $O(1)$ streaming session counters, and two-phase `recon_then_reroute` — avoiding the transformer context wall.
+Instead of hardcoding a fixed list of models, `CDE-Cortex-1` separates **how hard a coding task is** ($b(x)$ and 16 interpretable axes $\phi(x)$ covering language, concurrency, memory safety, and task structure) from **each AI model's skill and uncertainty** ($\alpha_a, \theta_a, \Sigma_a$):
+
+1. **Per-task model matching:** Routes across languages and task profiles — beating a simple model-average baseline even when calling only 1 AI per task on multi-language pools.
+2. **Cheap-first, cross-lab fallback:** Tries an affordable AI first, checks tests, and only falls back to a stronger AI from a **different lab** when needed — exploiting real cross-lab error diversity to beat both single-model costs and same-model 2-try ceilings.
+3. **Silent wrong-patch risk forecasting:** Separately predicts when a failing model is likely to submit a plausible-looking broken patch instead of stopping cleanly, so orchestrators can require stronger tests or safer models.
+4. **Live onboarding for brand-new AI labs:** Any new model starts from a neutral, price-blind, lab-blind prior and learns its skill profile live from just **12 spread-out test tasks** — no retraining required.
 
 ## Files Included
 
 | File | Purpose |
 | --- | --- |
-| `model.safetensors` | Native Safetensors v1 packed weights (`17` tensors: `F64` + `I8`, ~180 KB, `76` equated public frontier arms across `15` labs) |
-| `config.json` | Pack schema, 16 axis names, scalar biases, arm index metadata, and cross-lab cascade policy defaults |
-| `router-core.wasm` | Zero-import `wasm32-freestanding` Zig 0.17.1 inference & Laplace/CAT core (14.5 KB) |
+| `model.safetensors` | Native Safetensors v1 packed weights (`17` tensors, `~180 KB`, `76` public models across `15` labs) |
+| `config.json` | Pack schema, 16 axis names, scalar biases, model metadata, and fallback policy defaults |
+| `router-core.wasm` | Zero-import `wasm32-freestanding` Zig 0.17.1 inference & Bayesian update core (`14.5 KB`) |
 | `router-encoder.json` / `router-arms.json` | Portable JSON twin for JS/WASM/browser runtimes |
 | `reference_loader.py` | Pure Python stdlib loader (loads `model.safetensors` or JSON, matches WASM within `1e-12`) |
 
 ## Provenance & Privacy
 
-Trained **100% exclusively on public, citable benchmarks** (`58,040` verified outcomes across `2,130` tasks and `15` labs: `SWE-bench Verified + Multilingual`, `Terminal-Bench 2.0`, `Multi-SWE-bench`, `nebius/SWE-rebench-leaderboard-trajectories` [CC-BY-4.0], `nebius/Longtail-SWE-trajectories` [CC-BY-4.0], and `IntelligenceLab/LHTB-leaderboard` [Apache-2.0]). Zero private, personal, or proprietary data is included.
+Trained **100% exclusively on public, citable benchmarks** (`58,040` verified runs across `2,130` tasks and `15` AI labs through Dec 2026: `SWE-bench Verified + Multilingual`, `Terminal-Bench 2.0`, `Multi-SWE-bench`, `nebius/SWE-rebench-leaderboard-trajectories` [CC-BY-4.0], `nebius/Longtail-SWE-trajectories` [CC-BY-4.0], and `IntelligenceLab/LHTB-leaderboard` [Apache-2.0]). Zero private, personal, or proprietary data is included.
 
-## Verified Unseen-Repo / Unseen-Lab Metrics (`r3`)
+## Verified Zero-Leakage Results (Unseen Repositories Only)
 
-| Metric | Result |
+For every evaluation below, **both** the task encoder and every AI model's skill profile were retrained strictly on other repositories — no task from a test repository ever touched training.
+
+| Evaluation | Verified Zero-Leakage Result |
 | --- | --- |
-| **SWE-rebench 2026 Frontier Pareto** (5-fold unseen repos, `n=109 x 5` runs, 17 LLMs, real provider USD cost) | **Cost-Saver:** **`63.1% @ $1.02/task`** (`-54%` / **2.2x cheaper** than `GPT-5.5 xhigh` `62.9% @ $2.23`) <br>**Peak Cross-Lab Cascade:** **`68.4% @ $2.55/task`** (`+5.4 pts` above `GPT-5.5 xhigh`; `+1.8 pts` & `-17%` cost vs `GPT-5.5 xhigh pass@2` `66.6% @ $3.06`) |
-| **Nov 2026 Longtail-SWE Hard** (`n=202 x 3` runs, 13 hard languages, zero pricing assumptions) | **`90.1%`** (`GPT-5.6 Luna -> Claude Opus 5.5`, `29%` Opus calls) and **`89.0%`** (`GPT-6.1 Sol -> Opus 5.5`, `22%` Opus calls) — beating `Claude Opus 5.5 pass@1` (`81.5%`) by **`+8.6 pts`** and `Opus 5.5 pass@2` (`86.6%`, `118%` Opus calls) by **`+3.5 pts`** |
-| **Strict 5-Fold OOF Clean-Pass Calibration** (encoder + arms retrained per fold, `n=58,040`) | **`PassAUC = 0.7547`** (beats `Arm-Only` `0.7492` on 7/8 splits; `+2.8 pts` on `SWE-rebench Py 2026`, `+2.7 pts` on `Longtail-SWE Nov 2026`), **`qECE = 0.0139`** (1.4% avg error) |
-| **Strict 5-Fold OOF 3-Class Silent-Flaw Head** (`n=28,012` explicit failures) | **`SilentFlaw\|Fail AUC = 0.8208`**, **`qECE = 0.0207`** (vs `r2`: `0.6483` / `0.0490`) |
-| **12-Lab Leave-One-Lab-Out CAT Onboarding** (5-fold unseen repos, 111 models across 12 labs, `K=0 -> 12`) | **`24.3% -> 13.4%`** mean MAE (**`-45%` error** across `Anthropic`, `OpenAI`, `Google`, `xAI`, `DeepSeek`, `Moonshot`, `Zhipu`, `Qwen`, `MiniMax`, `ByteDance`, `Xiaomi`, `Meta`) |
+| **2026 Frontier Pool (`SWE-rebench Python`, 109 tasks × 5 runs, 17 models, real USD bills)** | **Cost-Saver:** **`64.9% @ $1.21/task`** (`-46%` / **1.8× cheaper** than `GPT-5.5 xhigh` `62.9% @ $2.23`) <br>**Max Accuracy:** **`68.4% @ $2.48/task`** (`+5.5 pts` above `GPT-5.5 xhigh`; `+1.8 pts` & `-19%` cheaper than `GPT-5.5 xhigh` with 2 tries at `66.6% @ $3.06`). *(Note: on this single-language Python pool, gains come primarily from model profiling + two-step cross-lab fallback.)* |
+| **9 Programming Languages (`SWE-bench`, 794 tasks, 11 models, real USD bills)** | **1 AI per task (no fallback):** **`74.4% @ $0.21/task`** (`-42%` cheaper than `Gemini 3 Flash` `74.8% @ $0.36`, `2.9×` cheaper than `Claude 4.6 Opus` `74.1% @ $0.60`, beating an average-only router that ignores task language) <br>**With fallback:** **`81.4% @ $0.23/task`** (`+6.5 pts` above every single AI in the pool, beating average-only fallback at `80.9%`) |
+| **Nov 2026 Frontier (`Longtail-SWE`, 202 tasks × 3 runs, 13 languages, zero price assumptions)** | **Actual dynamic `CDE-Cortex-1` routing:** **`88.9%`** calling `Claude Opus 5.5` on only **`22%`** of tasks — beating `Claude Opus 5.5 (1 try)` (`81.5%`, `100%` Opus calls) and `Claude Opus 5.5 (2 tries)` (`86.6%`, `118%` Opus calls). **Strict Budget mode** reaches **`80.9%`** using Opus 5.5 on just **`7%`** of tasks. |
+| **Pre-Run Forecast Accuracy (all 6 benchmarks, 58,040 runs / 28,012 failures)** | **Solve-chance forecast:** **`1.3%`** average error (`75.5%` separation accuracy, beating the average-only baseline on 7 of 8 benchmark splits) <br>**Silent wrong-patch forecast:** **`2.1%`** average error (`82.1%` separation between silent broken patches and honest failures) |
+| **Onboarding a Brand-New AI Lab (12 hidden labs, 111 models)** | Removing an entire AI lab from training and running **12 spread-out test tasks** cuts solve-rate forecast error from **`24.3% → 11.7%`** (**`-52%` error**, 11 of 12 labs improve without retraining) |
 | **Cross-Runtime Numerical Parity** (`router-core.wasm` vs `model.safetensors` vs JSON) | `< 1e-12` max absolute difference |
 
-### Benchmark Comparison Charts (100% Public, Out-of-Fold Unseen Repos)
+### Benchmark Charts (100% Public, Zero Data Leakage)
 
-Reproducible directly from `router-core.wasm` + `zig build run-train` + cached public benchmarks via `node train/generate-charts.mjs`:
+Reproducible from `router-core.wasm` + `zig build run-train` + cached public benchmarks via `node train/generate-charts.mjs`:
 
-![2026 Frontier Pool: Cross-Lab Routing vs. 17 Frontier LLMs](charts/pareto-cost-quality.svg)
+![2026 Frontier Models: CDE-Cortex-1 Beats GPT-5.5 xhigh at 1.8x Lower Cost](charts/pareto-cost-quality.svg)
 
-![Nov 2026 Frontier Longtail-SWE: Cross-Lab Cascade vs. Claude Opus 5.5 pass@2](charts/frontier-nov2026-longtail.svg)
+![9 Languages (SWE-bench): CDE-Cortex-1 Beats Ignoring Task Language Even With 1 AI](charts/multilingual-swebench.svg)
 
-![Router Pre-Execution Pass and Silent-Flaw Calibration across 58,040 Runs](charts/calibration-reliability.svg)
+![Nov 2026 Frontier (13 Languages): CDE-Cortex-1 Beats Claude Opus 5.5 (2 Tries)](charts/frontier-nov2026-longtail.svg)
 
-![Onboarding 12 Unseen AI Labs in 12 Adaptive Probes Without Retraining](charts/cat-lolo-convergence.svg)
+![Before Calling Any AI, CDE-Cortex-1 Forecasts Success and Silent-Bug Risk](charts/calibration-reliability.svg)
+
+![Adding a Brand-New AI Lab Without Retraining: -52% Error in 12 Tests](charts/cat-lolo-convergence.svg)
 
 ## Usage
 

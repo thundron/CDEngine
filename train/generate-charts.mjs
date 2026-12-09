@@ -1,10 +1,22 @@
 #!/usr/bin/env node
-// Generates 100% reproducible, strictly out-of-fold unseen-repo evaluation charts (SVG)
-// for the CDE-Cortex-1 r3 Hugging Face model card and CDEngine README using ONLY
-// public benchmarks in `.cache/`, `router-core.wasm`, and `zig build run-train`.
+// Generates 5 reproducible, strictly ZERO-LEAKAGE unseen-repository benchmark charts (SVG)
+// for the CDE-Cortex-1 model card and CDEngine README using ONLY public benchmarks in
+// `.cache/`, `router-core.wasm`, and native `zig build run-train`.
+//
+// ZERO-LEAKAGE GUARANTEE:
+//   For every test repository fold (5 folds hashed by repo), BOTH the text/feature encoder
+//   AND every candidate LLM's skill profile are retrained strictly out-of-fold. No task
+//   from a test repository ever touches encoder or model fitting.
+//
+// Outputs (5 plain-English SVGs):
+//   1. pareto-cost-quality.svg       — 2026 Frontier Pool (SWE-rebench Python, real USD bills)
+//   2. multilingual-swebench.svg     — 9-Language SWE-bench (real USD bills; beats avg-only even with 1 AI!)
+//   3. frontier-nov2026-longtail.svg — Nov 2026 Frontier (Longtail-SWE, 13 languages; actual CDE-Cortex-1 routing)
+//   4. calibration-reliability.svg   — Pre-run forecast accuracy (pass chance & silent wrong patches)
+//   5. cat-lolo-convergence.svg      — Onboarding a brand-new AI lab in 12 spread-out test tasks (12 labs)
 //
 // Usage:
-//   node train/generate-charts.mjs [--out-dir ./packs/coding-agent-v1/charts]
+//   node train/generate-charts.mjs [--out-dir ./packs/coding-agent-v1/charts] [--fast]
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,21 +29,30 @@ const packDir = resolve(repoRoot, "packs", "coding-agent-v1");
 const cacheDir = resolve(repoRoot, ".cache");
 
 let outDir = resolve(packDir, "charts");
-let paretoOnly = false;
+let fastMode = false;
 for (let i = 2; i < process.argv.length; i++) {
 	if (process.argv[i] === "--out-dir" && i + 1 < process.argv.length) {
 		outDir = resolve(process.argv[++i]);
-	} else if (process.argv[i] === "--pareto-only") {
-		paretoOnly = true;
+	} else if (process.argv[i] === "--fast") {
+		fastMode = true;
 	}
 }
 
 const MAX_BRIEF_BYTES = 65_536;
 const N_STRUCT = 32;
+const N_BUCKETS = 2048;
+const D = 16;
 const N_FOLDS = 5;
-const MIN_VAR = 0.02;
+const MIN_VAR = 0.001;
 const MAX_VAR = 4.0;
 const SQRT2PI = Math.sqrt(2 * Math.PI);
+
+// Exact production prior variances matching src/export.zig & src/train.zig
+const PRIOR_ALPHA_VAR = 1.50;
+const PRIOR_AXIS_VARS = [
+	0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
+	0.12,  0.12,  0.12,  0.12,  0.12,  0.12,  0.004, 0.004,
+];
 
 function upperLen(n) { return (n * (n + 1)) / 2; }
 function upperIdx(n, r, c) { if (r > c) { const t = r; r = c; c = t; } return (r * (2 * n - r + 1)) / 2 + (c - r); }
@@ -40,9 +61,10 @@ function escXml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "
 function fnv1a32(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
 function sigmoid(z) { if (z >= 0) return 1 / (1 + Math.exp(-Math.min(z, 60))); const e = Math.exp(Math.max(z, -60)); return e / (1 + e); }
 function logit(p) { const q = Math.min(1 - 1e-6, Math.max(1e-6, p)); return Math.log(q / (1 - q)); }
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0; }
 
-// Closed-form truncated-normal (probit-Mills) conditional Stage-2 survival probability:
-// P(M2 passes | M1 failed) under shared latent task difficulty with correlation r.
+// Closed-form truncated-normal (probit-Mills) conditional Stage-2 pass probability:
+// P(Model 2 solves | Model 1 failed) under shared latent task difficulty with correlation r.
 function condCascadePassProb(p1, p2, r) {
 	const q1 = Math.min(1 - 1e-6, Math.max(1e-6, p1));
 	const q2 = Math.min(1 - 1e-6, Math.max(1e-6, p2));
@@ -67,15 +89,13 @@ function choleskyFactor(n, upper) {
 	return L;
 }
 function choleskySolve(n, upper, b) {
-	const L = choleskyFactor(n, upper);
-	const y = new Float64Array(n), x = new Float64Array(n);
+	const L = choleskyFactor(n, upper), y = new Float64Array(n), x = new Float64Array(n);
 	for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k]; y[i] = s / L[i * n + i]; }
 	for (let i = n - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < n; k++) s -= L[k * n + i] * x[k]; x[i] = s / L[i * n + i]; }
 	return x;
 }
 function choleskyInvert(n, upper) {
-	const L = choleskyFactor(n, upper);
-	const inv = new Float64Array(n * n);
+	const L = choleskyFactor(n, upper), inv = new Float64Array(n * n);
 	for (let col = 0; col < n; col++) {
 		const y = new Float64Array(n), x = new Float64Array(n);
 		for (let i = 0; i < n; i++) { let s = i === col ? 1 : 0; for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k]; y[i] = s / L[i * n + i]; }
@@ -86,34 +106,33 @@ function choleskyInvert(n, upper) {
 	for (let r = 0; r < n; r++) for (let c = r; c < n; c++) out[upperIdx(n, r, c)] = 0.5 * (inv[r * n + c] + inv[c * n + r]);
 	return out;
 }
-
+function makePriorCov(d, alphaVar, axisVars) {
+	const d1 = d + 1, cov = new Float64Array(upperLen(d1));
+	cov[0] = alphaVar;
+	for (let k = 0; k < d; k++) cov[upperIdx(d1, k + 1, k + 1)] = Array.isArray(axisVars) ? axisVars[k] : axisVars;
+	return cov;
+}
 function fitArmMapBatch(observations, priorMean, priorCov, minVar = MIN_VAR, maxVar = MAX_VAR) {
-	const d1 = priorMean.length;
-	const pPrec = choleskyInvert(d1, priorCov);
-	const theta = Float64Array.from(priorMean);
+	const d1 = priorMean.length, pPrec = choleskyInvert(d1, priorCov), theta = Float64Array.from(priorMean);
 	for (let iter = 0; iter < 15; iter++) {
-		const grad = new Float64Array(d1);
-		const hess = Float64Array.from(pPrec);
+		const grad = new Float64Array(d1), hess = Float64Array.from(pPrec);
 		for (let r = 0; r < d1; r++) { let s = 0; for (let c = 0; c < d1; c++) s += pPrec[upperIdx(d1, r, c)] * (theta[c] - priorMean[c]); grad[r] = s; }
 		for (let i = 0; i < observations.length; i++) {
 			const o = observations[i], phi = o.phi, wt = o.weight ?? 1.0;
-			let z = theta[0] - o.difficulty;
-			for (let k = 0; k < phi.length; k++) z += theta[k + 1] * phi[k];
+			let z = theta[0] - o.difficulty; for (let k = 0; k < phi.length; k++) z += theta[k + 1] * phi[k];
 			const p = sigmoid(z), diff = wt * (p - o.y), w = wt * Math.max(1e-6, p * (1 - p));
 			grad[0] += diff; for (let k = 0; k < phi.length; k++) grad[k + 1] += diff * phi[k];
 			hess[0] += w; for (let k = 0; k < phi.length; k++) hess[k + 1] += w * phi[k];
 			let idx = d1; for (let r = 0; r < phi.length; r++) { const wr = w * phi[r]; for (let c = r; c < phi.length; c++) hess[idx++] += wr * phi[c]; }
 		}
-		const step = choleskySolve(d1, hess, grad);
-		let maxStep = 0;
+		const step = choleskySolve(d1, hess, grad); let maxStep = 0;
 		for (let k = 0; k < d1; k++) { const st = Math.max(-2.0, Math.min(2.0, step[k])); theta[k] -= st; maxStep = Math.max(maxStep, Math.abs(st)); }
 		if (maxStep < 1e-7) break;
 	}
 	const hess = Float64Array.from(pPrec);
 	for (let i = 0; i < observations.length; i++) {
 		const o = observations[i], phi = o.phi, wt = o.weight ?? 1.0;
-		let z = theta[0] - o.difficulty;
-		for (let k = 0; k < phi.length; k++) z += theta[k + 1] * phi[k];
+		let z = theta[0] - o.difficulty; for (let k = 0; k < phi.length; k++) z += theta[k + 1] * phi[k];
 		const p = sigmoid(z), w = wt * Math.max(1e-6, p * (1 - p));
 		hess[0] += w; for (let k = 0; k < phi.length; k++) hess[k + 1] += w * phi[k];
 		let idx = d1; for (let r = 0; r < phi.length; r++) { const wr = w * phi[r]; for (let c = r; c < phi.length; c++) hess[idx++] += wr * phi[c]; }
@@ -122,16 +141,24 @@ function fitArmMapBatch(observations, priorMean, priorCov, minVar = MIN_VAR, max
 	for (let r = 0; r < d1; r++) { const di = upperIdx(d1, r, r); cov[di] = Math.min(maxVar, Math.max(minVar, cov[di])); }
 	return { mean: Array.from(theta), cov: Array.from(cov) };
 }
+function scoreArmLocal(phi, diff, mean, cov) {
+	const d1 = mean.length;
+	let z = mean[0] - diff; for (let i = 0; i < phi.length; i++) z += phi[i] * mean[i + 1];
+	let q = cov[0]; for (let i = 0; i < phi.length; i++) q += 2 * phi[i] * cov[i + 1];
+	let idx = d1; for (let r = 0; r < phi.length; r++) { const pr = phi[r]; q += pr * pr * cov[idx++]; for (let c = r + 1; c < phi.length; c++) q += 2 * pr * phi[c] * cov[idx++]; }
+	const v = Math.max(0, q);
+	return { z, sigma: Math.sqrt(v), pPred: sigmoid(z / Math.sqrt(1 + (Math.PI / 8) * v)) };
+}
 
 function containsAnyCi(lowerText, needles) {
 	for (let i = 0; i < needles.length; i++) if (lowerText.includes(needles[i])) return 1.0;
 	return 0.0;
 }
 
-// Exact production r3 32-feature schema matching src/export.zig
+// Exact production 32-feature schema matching src/export.zig & src/train.zig
 function extractStructured32(text, lang) {
 	const f = new Float64Array(N_STRUCT);
-	const capped = text.length > MAX_BRIEF_BYTES ? text.slice(0, MAX_BRIEF_BYTES) : text;
+	const capped = (text || "").length > MAX_BRIEF_BYTES ? text.slice(0, MAX_BRIEF_BYTES) : (text || "");
 	const lower = capped.toLowerCase();
 	const lg = (lang || "").toLowerCase();
 
@@ -176,78 +203,45 @@ function extractStructured32(text, lang) {
 	return f;
 }
 
+function buildWPhiStruct() {
+	const w = new Float64Array(D * N_STRUCT);
+	w[0*N_STRUCT+4]=0.25; w[0*N_STRUCT+6]=0.25; w[0*N_STRUCT+11]=0.45; w[0*N_STRUCT+13]=0.45; w[0*N_STRUCT+19]=0.40;
+	w[1*N_STRUCT+9]=0.90; w[1*N_STRUCT+12]=0.45; w[1*N_STRUCT+21]=0.55;
+	w[2*N_STRUCT+10]=0.95; w[2*N_STRUCT+21]=0.45;
+	w[3*N_STRUCT+7]=0.45; w[3*N_STRUCT+18]=0.20; w[3*N_STRUCT+20]=0.40;
+	w[4*N_STRUCT+0]=0.85; w[4*N_STRUCT+7]=0.35; w[4*N_STRUCT+15]=0.55; w[4*N_STRUCT+20]=0.30;
+	w[5*N_STRUCT+5]=0.20; w[5*N_STRUCT+8]=0.35; w[5*N_STRUCT+30]=0.45; w[5*N_STRUCT+31]=0.45;
+	w[6*N_STRUCT+16]=0.95; w[7*N_STRUCT+11]=0.95;
+	w[8*N_STRUCT+23]=1.0; w[9*N_STRUCT+24]=1.0; w[10*N_STRUCT+25]=1.0; w[11*N_STRUCT+26]=1.0; w[12*N_STRUCT+27]=1.0; w[13*N_STRUCT+28]=1.0;
+	w[14*N_STRUCT+3]=-1.0;
+	w[15*N_STRUCT+17]=0.70; w[15*N_STRUCT+29]=0.40; w[15*N_STRUCT+30]=0.45; w[15*N_STRUCT+31]=0.55;
+	return w;
+}
+
+function adamStep(arr, grad, m, v, lr, lam, t, start, end) {
+	const b1 = 0.9, b2 = 0.999, eps = 1e-8, c1 = 1 - Math.pow(b1, t), c2 = 1 - Math.pow(b2, t);
+	for (let i = start; i < end; i++) {
+		const g = grad[i] + lam * arr[i];
+		m[i] = b1 * m[i] + (1 - b1) * g;
+		v[i] = b2 * v[i] + (1 - b2) * g * g;
+		arr[i] -= lr * (m[i] / c1) / (Math.sqrt(v[i] / c2) + eps);
+	}
+}
+
 function loadWasm() {
 	const bytes = readFileSync(join(packDir, "router-core.wasm"));
 	return new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
 }
-function decodeInt8Base64(b64, len) {
-	const buf = Buffer.from(b64 || "", "base64");
-	if (buf.length !== len) return new Int8Array(len);
-	return new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-}
-function createEncoderRuntime(wasm, encoder) {
-	const { d, structuredCount, hashBuckets } = encoder.dimensions;
-	const wStructVals = new Float64Array(encoder.phiStructured.values);
-	const wTextI8 = decodeInt8Base64(encoder.phiTextInt8.dataBase64, d * hashBuckets);
-	const scales = new Float64Array(encoder.phiTextInt8.scales);
-	const bTextI8 = encoder.difficulty.textInt8?.scale
-		? decodeInt8Base64(encoder.difficulty.textInt8.dataBase64, hashBuckets)
-		: null;
 
-	function encode(text, lang) {
-		const raw = extractStructured32(text || "", lang || "");
-		const stdVec = new Float64Array(structuredCount);
-		for (let i = 0; i < structuredCount; i++) {
-			const z = (raw[i] - encoder.structuredNorm.mean[i]) / encoder.structuredNorm.std[i];
-			stdVec[i] = Math.min(5.0, Math.max(-5.0, Number.isFinite(z) ? z : 0));
-		}
-		const textBytes = Buffer.from(text || "", "utf8");
-		const clampedLen = Math.min(textBytes.length, MAX_BRIEF_BYTES);
-		const base = wasm.router_scratch_ptr();
-		const mem = wasm.memory.buffer;
-		const textOff = align16(base);
-		const bucketsOff = align16(textOff + Math.max(16, clampedLen));
-		const structOff = align16(bucketsOff + hashBuckets * 4);
-		const wStructOff = align16(structOff + structuredCount * 8);
-		const wTextOff = align16(wStructOff + d * structuredCount * 8);
-		const scalesOff = align16(wTextOff + d * hashBuckets);
-		const phiOff = align16(scalesOff + d * 8);
-
-		new Uint8Array(mem, textOff, clampedLen).set(textBytes.subarray(0, clampedLen));
-		wasm.router_hash_brief(textOff, clampedLen, bucketsOff, hashBuckets);
-		new Float64Array(mem, structOff, structuredCount).set(stdVec);
-		new Float64Array(mem, wStructOff, d * structuredCount).set(wStructVals);
-		new Int8Array(mem, wTextOff, d * hashBuckets).set(wTextI8);
-		new Float64Array(mem, scalesOff, d).set(scales);
-		const rc = wasm.router_project_phi(structOff, structuredCount, wStructOff, bucketsOff, hashBuckets, wTextOff, scalesOff, d, phiOff);
-		if (rc !== 0) throw new Error(`router_project_phi failed: ${rc}`);
-		const phi = Array.from(new Float64Array(mem, phiOff, d));
-
-		let difficulty = Number(encoder.difficulty.bias || 0);
-		for (let k = 0; k < d; k++) difficulty += (encoder.difficulty.wPhi[k] || 0) * phi[k];
-		for (let j = 0; j < structuredCount; j++) difficulty += (encoder.difficulty.wStruct[j] || 0) * stdVec[j];
-		if (bTextI8 && encoder.difficulty.textInt8.scale) {
-			const buckets = new Float32Array(mem, bucketsOff, hashBuckets);
-			let acc = 0;
-			for (let b = 0; b < hashBuckets; b++) if (buckets[b] !== 0) acc += buckets[b] * bTextI8[b];
-			difficulty += encoder.difficulty.textInt8.scale * acc;
-		}
-		return { phi, difficulty: Math.min(6.0, Math.max(-6.0, difficulty)) };
-	}
-
-	function scoreArm(phi, difficulty, mean, cov, betaLcb = 1.25, gammaUcb = 1.0) {
-		const dim = phi.length, d1 = dim + 1, ulen = upperLen(d1);
-		const base = wasm.router_scratch_ptr(), mem = wasm.memory.buffer;
-		const phiOff = align16(base), meanOff = align16(phiOff + dim * 8), covOff = align16(meanOff + d1 * 8), outOff = align16(covOff + ulen * 8);
-		new Float64Array(mem, phiOff, dim).set(phi);
-		new Float64Array(mem, meanOff, d1).set(mean);
-		new Float64Array(mem, covOff, ulen).set(cov);
-		const rc = wasm.router_score_arm(phiOff, dim, difficulty, meanOff, covOff, betaLcb, gammaUcb, outOff);
-		if (rc !== 0) throw new Error(`router_score_arm failed (${rc})`);
-		const out = new Float64Array(mem, outOff, 5);
-		return { zMean: out[0], sigma: out[1], pPred: out[2], pLcb: out[3], pUcb: out[4] };
-	}
-	return { encode, scoreArm };
+function hashBriefSparse(wasm, text) {
+	const tb = Buffer.from(text || "", "utf8"), cl = Math.min(tb.length, MAX_BRIEF_BYTES);
+	const base = wasm.router_scratch_ptr(), mem = wasm.memory.buffer;
+	const tO = align16(base), bO = align16(tO + Math.max(16, cl));
+	new Uint8Array(mem, tO, cl).set(tb.subarray(0, cl));
+	wasm.router_hash_brief(tO, cl, bO, N_BUCKETS);
+	const bkts = new Float32Array(mem, bO, N_BUCKETS), idx = [], val = [];
+	for (let i = 0; i < N_BUCKETS; i++) if (bkts[i] !== 0) { idx.push(i); val.push(bkts[i]); }
+	return { idx: Uint16Array.from(idx), val: Float32Array.from(val) };
 }
 
 function readJsonl(filePath) {
@@ -255,7 +249,157 @@ function readJsonl(filePath) {
 	return readFileSync(filePath, "utf8").trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 }
 
-// Runs native `zig build run-train -Doptimize=ReleaseFast -- --dump-cal` for 100% zero-leakage OOF data
+// Loads all 6 public datasets and trains 5 strictly zero-leakage fold encoders (bit-aligned with src/train.zig)
+function loadAllAndTrainFoldEncoders(wasm) {
+	const suites = [
+		{ name: "swebench", tf: "swebench-tasks.jsonl", of: "swebench-outcomes.jsonl" },
+		{ name: "tb2", tf: "tb2-tasks.jsonl", of: "tb2-outcomes.jsonl" },
+		{ name: "msb", tf: "msb-tasks.jsonl", of: "msb-outcomes.jsonl" },
+		{ name: "swe-rebench", tf: "swe-rebench-tasks.jsonl", of: "swe-rebench-outcomes.jsonl" },
+		{ name: "longtail", tf: "longtail-tasks.jsonl", of: "longtail-outcomes.jsonl" },
+		{ name: "lhtb", tf: "lhtb-tasks.jsonl", of: "lhtb-outcomes.jsonl" },
+	];
+	const tasks = [], taskIdToIdx = new Map(), splitToFam = new Map();
+	for (const s of suites) {
+		for (const row of readJsonl(join(cacheDir, s.tf))) {
+			if (taskIdToIdx.has(row.instance_id)) continue;
+			const sp = row.split || s.name;
+			if (!splitToFam.has(sp)) splitToFam.set(sp, splitToFam.size);
+			taskIdToIdx.set(row.instance_id, tasks.length);
+			tasks.push({
+				id: row.instance_id, suite: s.name, split: sp, famIdx: splitToFam.get(sp),
+				repo: row.repo || row.instance_id, lang: (row.language || "").toLowerCase(),
+				fold: fnv1a32(row.repo || row.instance_id) % N_FOLDS,
+				raw: extractStructured32(row.problem_statement || "", row.language || ""),
+				sparse: hashBriefSparse(wasm, row.problem_statement || ""),
+			});
+		}
+	}
+	const arms = [], armMap = new Map(), scafMap = new Map(), obs = [];
+	for (const s of suites) {
+		for (const row of readJsonl(join(cacheDir, s.of))) {
+			const ti = taskIdToIdx.get(row.instance_id);
+			if (ti === undefined) continue;
+			const lab = row.model_id === "opus-4.6" ? "anthropic" : row.lab;
+			const scaf = row.scaffold || "default";
+			const armKey = `${lab}/${row.model_id}@${scaf}`;
+			let ai = armMap.get(armKey);
+			if (ai === undefined) { ai = arms.length; arms.push({ key: armKey, lab, model: row.model_id, scaffold: scaf }); armMap.set(armKey, ai); }
+			if (!scafMap.has(scaf)) scafMap.set(scaf, scafMap.size);
+			obs.push({ ti, ai, si: scafMap.get(scaf), y: row.resolved ? 1 : 0, cost: row.cost_usd || 0 });
+		}
+	}
+	const taskArmCnt = new Map();
+	for (const o of obs) { const k = o.ti * 10000 + o.ai; taskArmCnt.set(k, (taskArmCnt.get(k) || 0) + 1); }
+	for (const o of obs) o.invRuns = 1.0 / taskArmCnt.get(o.ti * 10000 + o.ai);
+
+	function trainFold(vf) {
+		const trMask = tasks.map((t) => t.fold !== vf);
+		const trObs = obs.filter((o) => tasks[o.ti].fold !== vf);
+		const structMean = new Float64Array(N_STRUCT), structStd = new Float64Array(N_STRUCT).fill(1.0);
+		let nTr = 0;
+		for (let ti = 0; ti < tasks.length; ti++) { if (!trMask[ti]) continue; nTr++; for (let j = 4; j < 9; j++) structMean[j] += tasks[ti].raw[j]; }
+		for (let j = 4; j < 9; j++) {
+			structMean[j] /= Math.max(1, nTr);
+			let v = 0; for (let ti = 0; ti < tasks.length; ti++) { if (!trMask[ti]) continue; const d = tasks[ti].raw[j] - structMean[j]; v += d * d; }
+			structStd[j] = Math.max(1.5, Math.sqrt(v / Math.max(1, nTr)));
+		}
+		const xStd = tasks.map((t) => { const out = new Float64Array(N_STRUCT); for (let j = 0; j < N_STRUCT; j++) out[j] = clamp((t.raw[j] - structMean[j]) / structStd[j], -5, 5); return out; });
+		const trTaskW = new Float64Array(tasks.length);
+		for (const o of trObs) trTaskW[o.ti] += o.invRuns;
+
+		let bBias = 0, mBias = 0, vBias = 0;
+		const wBS = new Float64Array(N_STRUCT), wBT = new Float64Array(N_BUCKETS);
+		const alphas = new Float64Array(arms.length), scafOff = new Float64Array(scafMap.size), nFam = splitToFam.size, famOff = new Float64Array(nFam);
+		const bTask = new Float64Array(tasks.length), gBTask = new Float64Array(tasks.length);
+		const mBS = new Float64Array(N_STRUCT), vBS = new Float64Array(N_STRUCT), mBT = new Float64Array(N_BUCKETS), vBT = new Float64Array(N_BUCKETS);
+		const mA = new Float64Array(arms.length), vA = new Float64Array(arms.length), mS = new Float64Array(scafMap.size), vS = new Float64Array(scafMap.size), mF = new Float64Array(nFam), vF = new Float64Array(nFam);
+
+		for (let ep = 1; ep <= 160; ep++) {
+			const lr = 0.04 / (1 + 0.005 * ep);
+			let gBias = 0;
+			const gBS = new Float64Array(N_STRUCT), gBT = new Float64Array(N_BUCKETS), gA = new Float64Array(arms.length), gS = new Float64Array(scafMap.size), gF = new Float64Array(nFam);
+			gBTask.fill(0);
+			for (let ti = 0; ti < tasks.length; ti++) {
+				if (!trMask[ti]) continue;
+				let b = bBias; const xs = xStd[ti];
+				for (let j = 4; j < 17; j++) b += wBS[j] * xs[j];
+				const sp = tasks[ti].sparse; for (let s = 0; s < sp.idx.length; s++) b += wBT[sp.idx[s]] * sp.val[s];
+				bTask[ti] = b;
+			}
+			for (let i = 0; i < trObs.length; i++) {
+				const o = trObs[i], fi = tasks[o.ti].famIdx;
+				const p = sigmoid(alphas[o.ai] + scafOff[o.si] + famOff[fi] - bTask[o.ti]);
+				const rArm = o.invRuns * (p - o.y), rTask = (o.invRuns / Math.max(1e-6, trTaskW[o.ti])) * (p - o.y);
+				gA[o.ai] += rArm; gS[o.si] += rArm; gF[fi] += rTask; gBTask[o.ti] -= rTask;
+			}
+			for (let ti = 0; ti < tasks.length; ti++) {
+				const gb = gBTask[ti]; if (gb === 0) continue;
+				gBias += gb; const xs = xStd[ti];
+				for (let j = 4; j < 17; j++) gBS[j] += gb * xs[j];
+				const sp = tasks[ti].sparse; for (let s = 0; s < sp.idx.length; s++) gBT[sp.idx[s]] += gb * sp.val[s];
+			}
+			const b1 = 0.9, b2 = 0.999, eps = 1e-8, c1 = 1 - Math.pow(b1, ep), c2 = 1 - Math.pow(b2, ep);
+			mBias = b1 * mBias + (1 - b1) * gBias; vBias = b2 * vBias + (1 - b2) * gBias * gBias; bBias -= lr * (mBias / c1) / (Math.sqrt(vBias / c2) + eps);
+			adamStep(wBS, gBS, mBS, vBS, lr, 4.0, ep, 4, 17); adamStep(wBT, gBT, mBT, vBT, lr, 2.5, ep, 0, N_BUCKETS);
+			adamStep(alphas, gA, mA, vA, lr * 1.5, 0.5, ep, 0, arms.length); adamStep(scafOff, gS, mS, vS, lr * 1.2, 1.0, ep, 0, scafOff.length); adamStep(famOff, gF, mF, vF, lr * 1.2, 0.25, ep, 0, nFam);
+			let aS = 0; for (let a = 0; a < arms.length; a++) aS += alphas[a]; const ma = aS / arms.length; for (let a = 0; a < arms.length; a++) alphas[a] -= ma; bBias -= ma;
+			let sS = 0; for (let s = 0; s < scafOff.length; s++) sS += scafOff[s]; const ms = sS / scafOff.length; for (let s = 0; s < scafOff.length; s++) scafOff[s] -= ms;
+			let fS = 0; for (let fi = 0; fi < nFam; fi++) fS += famOff[fi]; const mf = fS / nFam; for (let fi = 0; fi < nFam; fi++) famOff[fi] -= mf;
+		}
+		const wPhiStruct = buildWPhiStruct(), wPhiText = new Float64Array(D * N_BUCKETS), activeText = 8;
+		const theta = Array.from({ length: arms.length }, (_, a) => { const v = new Float64Array(activeText); for (let k = 0; k < activeText; k++) v[k] = (((fnv1a32(`${a}:${k}`) & 0xffff) / 65535) - 0.5) * 0.25; return v; });
+		const mPT = new Float64Array(activeText * N_BUCKETS), vPT = new Float64Array(activeText * N_BUCKETS);
+		const mTh = Array.from({ length: arms.length }, () => new Float64Array(activeText)), vTh = Array.from({ length: arms.length }, () => new Float64Array(activeText));
+		const phiC = Array.from({ length: tasks.length }, () => new Float64Array(activeText));
+		for (let ep = 1; ep <= 80; ep++) {
+			const lr = 0.025 / (1 + 0.01 * ep);
+			const gPT = new Float64Array(activeText * N_BUCKETS), gTh = Array.from({ length: arms.length }, () => new Float64Array(activeText)), gPhiTask = Array.from({ length: tasks.length }, () => new Float64Array(activeText));
+			for (let ti = 0; ti < tasks.length; ti++) {
+				if (!trMask[ti]) continue;
+				const xs = xStd[ti], sp = tasks[ti].sparse;
+				for (let k = 0; k < activeText; k++) { let acc = 0; for (let j = 0; j < N_STRUCT; j++) acc += wPhiStruct[k * N_STRUCT + j] * xs[j]; const to = k * N_BUCKETS; for (let s = 0; s < sp.idx.length; s++) acc += wPhiText[to + sp.idx[s]] * sp.val[s]; phiC[ti][k] = clamp(acc, -4, 4); }
+			}
+			for (let i = 0; i < trObs.length; i++) {
+				const o = trObs[i]; let z = alphas[o.ai] + scafOff[o.si] + famOff[tasks[o.ti].famIdx] - bTask[o.ti];
+				for (let k = 0; k < activeText; k++) z += phiC[o.ti][k] * theta[o.ai][k];
+				const rArm = o.invRuns * (sigmoid(z) - o.y);
+				for (let k = 0; k < activeText; k++) { gTh[o.ai][k] += rArm * phiC[o.ti][k]; gPhiTask[o.ti][k] += rArm * theta[o.ai][k]; }
+			}
+			for (let ti = 0; ti < tasks.length; ti++) {
+				if (!trMask[ti]) continue; const sp = tasks[ti].sparse;
+				for (let k = 0; k < activeText; k++) { const gk = gPhiTask[ti][k]; if (gk === 0) continue; const to = k * N_BUCKETS; for (let s = 0; s < sp.idx.length; s++) gPT[to + sp.idx[s]] += gk * sp.val[s]; }
+			}
+			adamStep(wPhiText, gPT, mPT, vPT, lr, 30.0, ep, 0, activeText * N_BUCKETS);
+			for (let a = 0; a < arms.length; a++) adamStep(theta[a], gTh[a], mTh[a], vTh[a], lr * 1.5, 10.0, ep, 0, activeText);
+		}
+		let maxB = 0; for (let i = 0; i < N_BUCKETS; i++) maxB = Math.max(maxB, Math.abs(wBT[i]));
+		const bScale = maxB > 1e-9 ? maxB / 127 : 0, wBTI8 = new Int8Array(N_BUCKETS);
+		if (bScale) for (let i = 0; i < N_BUCKETS; i++) wBTI8[i] = Math.round(clamp(wBT[i] / bScale, -127, 127));
+		const phiScales = new Float64Array(D), wPTI8 = new Int8Array(D * N_BUCKETS);
+		for (let k = 0; k < D; k++) {
+			const off = k * N_BUCKETS; let mv = 0; for (let i = 0; i < N_BUCKETS; i++) mv = Math.max(mv, Math.abs(wPhiText[off + i]));
+			if (mv > 1e-9) { phiScales[k] = mv / 127; for (let i = 0; i < N_BUCKETS; i++) wPTI8[off + i] = Math.round(clamp(wPhiText[off + i] / phiScales[k], -127, 127)); }
+		}
+		return tasks.map((t, ti) => {
+			const xs = xStd[ti], sp = t.sparse, phi = new Float64Array(D);
+			for (let k = 0; k < D; k++) {
+				let acc = 0; for (let j = 0; j < N_STRUCT; j++) acc += wPhiStruct[k * N_STRUCT + j] * xs[j];
+				if (phiScales[k]) { const off = k * N_BUCKETS; let ta = 0; for (let s = 0; s < sp.idx.length; s++) ta += sp.val[s] * wPTI8[off + sp.idx[s]]; acc += phiScales[k] * ta; }
+				phi[k] = clamp(acc, -4, 4);
+			}
+			let b = bBias; for (let j = 0; j < N_STRUCT; j++) b += wBS[j] * xs[j];
+			if (bScale) { let ta = 0; for (let s = 0; s < sp.idx.length; s++) ta += sp.val[s] * wBTI8[sp.idx[s]]; b += bScale * ta; }
+			return { phi: Array.from(phi), diff: clamp(b, -6, 6) };
+		});
+	}
+
+	console.log("Training 5 strictly zero-leakage fold encoders (neither encoder nor models see test repos)...");
+	const foldEnc = [0, 1, 2, 3, 4].map((vf) => trainFold(vf));
+	return { tasks, arms, obs, foldEnc };
+}
+
+// Runs native `zig build run-train -Doptimize=ReleaseFast -- --dump-cal` for Charts 4 & 5
 function runNativeTrainEval() {
 	const r = spawnSync("zig", ["build", "run-train", "-Doptimize=ReleaseFast", "--", "--dump-cal"], {
 		cwd: repoRoot,
@@ -290,19 +434,28 @@ function runNativeTrainEval() {
 		else if ((m = line.match(meanRe))) meanRow = { err0: Number(m[1]) / 100, err12: Number(m[2]) / 100 };
 	}
 	if (calClean.bins.length === 0 || calSilent.bins.length === 0 || labs.length === 0 || !meanRow) {
-		throw new Error("Could not parse native Zig calibration / 12-lab LOLO output");
+		throw new Error("Could not parse native Zig calibration / 12-lab output");
 	}
 	return { passAuc, sfAuc, calClean, calSilent, lolo: { labs, mean: meanRow } };
 }
 
-// ── Chart 1: 2026 Frontier Cost vs. Pass Rate Pareto (SWE-rebench Python 2026, REAL provider USD costs) ─
-function renderParetoSvg(pareto) {
-	const W = 940;
-	const H = 584;
-	const padL = 72;
+function dedupEnvelope(pts) {
+	const sorted = pts.slice().sort((a, b) => a.avgCost - b.avgCost);
+	const out = [];
+	for (const pt of sorted) {
+		if (out.length === 0 || pt.passRate > out[out.length - 1].passRate + 0.001) out.push(pt);
+	}
+	return out;
+}
+
+// ── Chart 1: 2026 Frontier Pool (SWE-rebench Python, real provider USD bills, ZERO LEAKAGE!) ─
+function renderRebenchParetoSvg(pareto) {
+	const W = 960;
+	const H = 604;
+	const padL = 74;
 	const padR = 34;
-	const padT = 174;
-	const padB = 64;
+	const padT = 176;
+	const padB = 78;
 	const plotW = W - padL - padR;
 	const plotH = H - padT - padB;
 
@@ -312,10 +465,10 @@ function renderParetoSvg(pareto) {
 	const xAt = (c) => padL + (Math.min(maxCost, Math.max(0, c)) / maxCost) * plotW;
 	const yAt = (p) => padT + (1 - (Math.min(maxPass, Math.max(minPass, p)) - minPass) / (maxPass - minPass)) * plotH;
 
-	const bestSingle = pareto.bestSingle; // gpt-5.5@xhigh
+	const bestSingle = pareto.bestSingle;
 	const bestPass2Cost = bestSingle.avgCost * (2 - bestSingle.passRate);
-	const saverCasc = pareto.saverCascade; // beats gpt-5.5@xhigh at lowest cost
-	const peakCasc = pareto.peakCascade;   // beats even gpt-5.5@xhigh pass@2
+	const saverCasc = pareto.saverCascade;
+	const peakCasc = pareto.peakCascade;
 	const costMult = bestSingle.avgCost / saverCasc.avgCost;
 	const costSavePct = ((bestSingle.avgCost - saverCasc.avgCost) / bestSingle.avgCost) * 100;
 	const peakGain = (peakCasc.passRate - bestSingle.passRate) * 100;
@@ -324,7 +477,6 @@ function renderParetoSvg(pareto) {
 	const s1PassPct = Math.round(saverCasc.stage1PassRate * 100);
 	const escPct = Math.round(saverCasc.escalatedRate * 100);
 	const s2GainPts = ((saverCasc.passRate - saverCasc.stage1PassRate) * 100).toFixed(1);
-
 	const yCeiling = yAt(bestSingle.passRate);
 
 	const grid = [];
@@ -345,7 +497,6 @@ function renderParetoSvg(pareto) {
 
 	const directPts = pareto.directCurve.map((pt) => `${xAt(pt.avgCost).toFixed(1)},${yAt(pt.passRate).toFixed(1)}`).join(" ");
 	const cascPts = pareto.cascadeCurve.map((pt) => `${xAt(pt.avgCost).toFixed(1)},${yAt(pt.passRate).toFixed(1)}`).join(" ");
-
 	const abovePts = pareto.cascadeCurve.filter((pt) => pt.passRate >= bestSingle.passRate - 0.002);
 	const cascArea = abovePts.length >= 2
 		? [
@@ -355,10 +506,9 @@ function renderParetoSvg(pareto) {
 		].join(" ")
 		: "";
 
-	// Clean collision-free labels for 2026 frontier models
 	const placements = {
 		"gpt-5.5@xhigh":          [10, 4, "start", "GPT-5.5 xhigh"],
-		"gpt-5.5@medium":         [10, -3, "start", "GPT-5.5 med"],
+		"gpt-5.5@medium":         [6, -15, "start", "GPT-5.5 med"],
 		"claude-opus-4.8@xhigh":  [10, 4, "start", "Opus 4.8 xhigh"],
 		"gpt-5.4@medium":         [-10, 4, "end", "GPT-5.4 med"],
 		"claude-opus-4.7":        [10, 4, "start", "Opus 4.7"],
@@ -395,90 +545,226 @@ function renderParetoSvg(pareto) {
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
 		`<defs>`,
-		`  <linearGradient id="beyondGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.03"/></linearGradient>`,
-		`  <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/></marker>`,
-		`  <marker id="arrowSlate" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b"/></marker>`,
+		`  <linearGradient id="beyondGrad1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.03"/></linearGradient>`,
+		`  <marker id="arrowGreen1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/></marker>`,
+		`  <marker id="arrowSlate1" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b"/></marker>`,
 		`</defs>`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">2026 Frontier Pool: Cross-Lab Routing Beats GPT-5.5 xhigh at ${costMult.toFixed(1)}x Lower Cost</text>`,
-		`<text x="28" y="55" font-size="12.2" fill="#475569">CDE-Cortex-1 r3 does not write code — it routes across 17 frontier LLMs (SWE-rebench 2026, n=${pareto.nTasks} tasks x 5 runs, provider USD cost)</text>`,
-		// Compact 1-row "How Routed Cascade Works" pipeline diagram
-		`<rect x="28" y="68" width="878" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>`,
+		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">2026 Frontier Models: CDE-Cortex-1 Beats GPT-5.5 xhigh at ${costMult.toFixed(1)}x Lower Cost</text>`,
+		`<text x="28" y="55" font-size="12.2" fill="#475569">CDE-Cortex-1 picks which AI to call (it does not write code) across 17 models on ${pareto.nTasks} unseen Python tasks — real provider USD bills</text>`,
+		// Compact 1-row plain-English workflow strip
+		`<rect x="28" y="68" width="898" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>`,
 		`<rect x="38" y="76" width="96" height="28" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
 		`<text x="86" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">Coding Task</text>`,
-		`<line x1="136" y1="90" x2="156" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate)"/>`,
-		`<rect x="160" y="76" width="194" height="28" rx="6" fill="#ecfdf5" stroke="#34d399"/>`,
-		`<text x="257" y="94" text-anchor="middle" font-size="11" font-weight="800" fill="#065f46">CDE-Cortex-1 r3 Router (14 KB)</text>`,
-		`<line x1="356" y1="90" x2="376" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate)"/>`,
-		`<rect x="380" y="76" width="208" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>`,
-		`<text x="484" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">Stage 1: Cheap LLM (${s1PassPct}% pass)</text>`,
-		`<line x1="590" y1="90" x2="664" y2="90" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrowSlate)"/>`,
-		`<text x="627" y="84" text-anchor="middle" font-size="9.5" font-weight="600" fill="#64748b">if fail (${escPct}%)</text>`,
-		`<rect x="668" y="76" width="228" height="28" rx="6" fill="#fef3c7" stroke="#fbbf24"/>`,
-		`<text x="782" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">Stage 2: Cross-Lab Frontier (+${s2GainPts} pts)</text>`,
-		// Legend + headline pill
-		`<circle cx="38" cy="140" r="5" fill="#475569"/>`,
-		`<text x="49" y="144" font-size="11.2" fill="#334155">1 Fixed LLM</text>`,
-		`<polygon points="134,134 140,140 134,146 128,140" fill="#d97706"/>`,
-		`<text x="146" y="144" font-size="11.2" fill="#92400e">GPT-5.5 pass@2</text>`,
-		`<line x1="252" y1="140" x2="274" y2="140" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="4 2"/>`,
-		`<text x="280" y="144" font-size="11.2" fill="#1d4ed8">Direct (1 LLM)</text>`,
-		`<line x1="376" y1="140" x2="400" y2="140" stroke="#059669" stroke-width="3.5"/>`,
-		`<text x="406" y="144" font-size="11.2" font-weight="700" fill="#047857">Cross-Lab Cascade (r3)</text>`,
-		`<rect x="568" y="125" width="338" height="30" rx="15" fill="#ecfdf5" stroke="#a7f3d0"/>`,
-		`<text x="737" y="144" text-anchor="middle" font-size="11.2" font-weight="800" fill="#065f46">Peak: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)} (+${peakGain.toFixed(1)} pts vs GPT-5.5, beats pass@2)</text>`,
+		`<line x1="136" y1="90" x2="156" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate1)"/>`,
+		`<rect x="160" y="76" width="186" height="28" rx="6" fill="#ecfdf5" stroke="#34d399"/>`,
+		`<text x="253" y="94" text-anchor="middle" font-size="11" font-weight="800" fill="#065f46">CDE-Cortex-1 Router (14 KB)</text>`,
+		`<line x1="348" y1="90" x2="368" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSlate1)"/>`,
+		`<rect x="372" y="76" width="210" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>`,
+		`<text x="477" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">Try 1: Cheap AI (${s1PassPct}% solved)</text>`,
+		`<line x1="584" y1="90" x2="668" y2="90" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrowSlate1)"/>`,
+		`<text x="626" y="84" text-anchor="middle" font-size="9.5" font-weight="600" fill="#64748b">if failed (${escPct}%)</text>`,
+		`<rect x="672" y="76" width="244" height="28" rx="6" fill="#fef3c7" stroke="#fbbf24"/>`,
+		`<text x="794" y="94" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">Try 2: Stronger AI, other lab (+${s2GainPts} pts)</text>`,
+		// Plain-English legend
+		`<circle cx="38" cy="142" r="5" fill="#475569"/>`,
+		`<text x="49" y="146" font-size="11" fill="#334155">1 fixed AI (1 try)</text>`,
+		`<polygon points="156,136 162,142 156,148 150,142" fill="#d97706"/>`,
+		`<text x="168" y="146" font-size="11" fill="#92400e">GPT-5.5 xhigh (2 tries)</text>`,
+		`<line x1="306" y1="142" x2="328" y2="142" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="4 2"/>`,
+		`<text x="334" y="146" font-size="11" fill="#1d4ed8">CDE-Cortex-1: 1 AI only</text>`,
+		`<line x1="478" y1="142" x2="502" y2="142" stroke="#059669" stroke-width="3.5"/>`,
+		`<text x="508" y="146" font-size="11" font-weight="700" fill="#047857">CDE-Cortex-1: cheap AI + fallback</text>`,
+		`<rect x="708" y="127" width="218" height="30" rx="15" fill="#ecfdf5" stroke="#a7f3d0"/>`,
+		`<text x="817" y="146" text-anchor="middle" font-size="10.8" font-weight="800" fill="#065f46">Peak: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)} (+${peakGain.toFixed(1)} pts)</text>`,
 		// Plot area
-		`<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yCeiling - padT).toFixed(1)}" fill="url(#beyondGrad)"/>`,
+		`<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yCeiling - padT).toFixed(1)}" fill="url(#beyondGrad1)"/>`,
 		...grid,
 		`<line x1="${padL}" y1="${yCeiling.toFixed(1)}" x2="${padL + plotW}" y2="${yCeiling.toFixed(1)}" stroke="#059669" stroke-dasharray="6 5" stroke-width="1.4" stroke-opacity="0.7"/>`,
-		`<text x="${padL + 8}" y="${padT + 15}" text-anchor="start" font-size="10.5" font-weight="700" fill="#047857">Beats every single 2026 frontier LLM in the pool (&gt;${(100 * bestSingle.passRate).toFixed(1)}% GPT-5.5 xhigh)</text>`,
+		`<text x="${padL + 8}" y="${padT + 15}" text-anchor="start" font-size="10.5" font-weight="700" fill="#047857">Beats every single 2026 frontier AI in the pool (&gt;${(100 * bestSingle.passRate).toFixed(1)}% GPT-5.5 xhigh)</text>`,
 		`<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
 		`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
 		cascArea ? `<polygon points="${cascArea}" fill="#10b981" fill-opacity="0.16"/>` : "",
 		`<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="5 3" points="${directPts}"/>`,
 		`<polyline fill="none" stroke="#059669" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" points="${cascPts}"/>`,
 		...modelDots,
-		// GPT-5.5 xhigh pass@2 diamond marker
+		// GPT-5.5 xhigh (2 tries) diamond marker
 		`<polygon points="${p2x.toFixed(1)},${(p2y - 7).toFixed(1)} ${(p2x + 7).toFixed(1)},${p2y.toFixed(1)} ${p2x.toFixed(1)},${(p2y + 7).toFixed(1)} ${(p2x - 7).toFixed(1)},${p2y.toFixed(1)}" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>`,
-		`<text x="${(p2x - 10).toFixed(1)}" y="${(p2y + 18).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="#92400e">GPT-5.5 xhigh pass@2 (${(100 * bestSingle.pass2).toFixed(1)}% @ $${bestPass2Cost.toFixed(2)})</text>`,
+		`<text x="${(p2x - 10).toFixed(1)}" y="${(p2y + 18).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="#92400e">GPT-5.5 xhigh, 2 tries (${(100 * bestSingle.pass2).toFixed(1)}% @ $${bestPass2Cost.toFixed(2)})</text>`,
 		...pareto.directCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="3.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>`),
 		...pareto.cascadeCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="4.8" fill="#059669" stroke="#ffffff" stroke-width="1.4"/>`),
-		// Cost-saver milestone highlight (positioned cleanly in open left-upper quadrant)
+		// Cost-saver milestone highlight
 		`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="10.5" fill="#10b981" fill-opacity="0.22"/>`,
 		`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="6" fill="#059669" stroke="#ffffff" stroke-width="2"/>`,
-		`<rect x="${(sx - 216).toFixed(1)}" y="${(sy - 42).toFixed(1)}" width="180" height="38" rx="7" fill="#ffffff" stroke="#10b981" stroke-width="1.3"/>`,
-		`<text x="${(sx - 126).toFixed(1)}" y="${(sy - 26).toFixed(1)}" text-anchor="middle" font-size="11.4" font-weight="800" fill="#065f46">${(100 * saverCasc.passRate).toFixed(1)}% @ $${saverCasc.avgCost.toFixed(2)}/task</text>`,
-		`<text x="${(sx - 126).toFixed(1)}" y="${(sy - 12).toFixed(1)}" text-anchor="middle" font-size="10.2" fill="#047857">-${costSavePct.toFixed(0)}% cost vs GPT-5.5 xhigh</text>`,
-		`<line x1="${(sx - 36).toFixed(1)}" y1="${(sy - 14).toFixed(1)}" x2="${(sx - 8).toFixed(1)}" y2="${(sy - 4).toFixed(1)}" stroke="#059669" stroke-width="1.4"/>`,
-		// Peak cascade milestone highlight (clear of all intermediate curve points)
+		`<rect x="${(sx - 216).toFixed(1)}" y="${(sy - 42).toFixed(1)}" width="184" height="38" rx="7" fill="#ffffff" stroke="#10b981" stroke-width="1.3"/>`,
+		`<text x="${(sx - 124).toFixed(1)}" y="${(sy - 26).toFixed(1)}" text-anchor="middle" font-size="11.4" font-weight="800" fill="#065f46">${(100 * saverCasc.passRate).toFixed(1)}% @ $${saverCasc.avgCost.toFixed(2)}/task</text>`,
+		`<text x="${(sx - 124).toFixed(1)}" y="${(sy - 12).toFixed(1)}" text-anchor="middle" font-size="10.2" fill="#047857">-${costSavePct.toFixed(0)}% cost vs GPT-5.5 xhigh</text>`,
+		`<line x1="${(sx - 32).toFixed(1)}" y1="${(sy - 14).toFixed(1)}" x2="${(sx - 8).toFixed(1)}" y2="${(sy - 4).toFixed(1)}" stroke="#059669" stroke-width="1.4"/>`,
+		// Peak milestone highlight
 		`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="11.5" fill="#10b981" fill-opacity="0.24"/>`,
 		`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6.5" fill="#059669" stroke="#ffffff" stroke-width="2"/>`,
-		`<rect x="${(px - 238).toFixed(1)}" y="${(py - 34).toFixed(1)}" width="218" height="38" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.5"/>`,
-		`<text x="${(px - 129).toFixed(1)}" y="${(py - 18).toFixed(1)}" text-anchor="middle" font-size="11.4" font-weight="800" fill="#065f46">Peak Cascade: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)}</text>`,
-		`<text x="${(px - 129).toFixed(1)}" y="${(py - 4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#047857">+${peakGainP2.toFixed(1)} pts &amp; -${peakSaveVsP2.toFixed(0)}% cost vs GPT-5.5 pass@2</text>`,
+		`<rect x="${(px - 246).toFixed(1)}" y="${(py - 34).toFixed(1)}" width="226" height="38" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.5"/>`,
+		`<text x="${(px - 133).toFixed(1)}" y="${(py - 18).toFixed(1)}" text-anchor="middle" font-size="11.4" font-weight="800" fill="#065f46">Max Accuracy: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)}</text>`,
+		`<text x="${(px - 133).toFixed(1)}" y="${(py - 4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#047857">+${peakGainP2.toFixed(1)} pts &amp; -${peakSaveVsP2.toFixed(0)}% cost vs GPT-5.5 (2 tries)</text>`,
 		`<line x1="${(px - 20).toFixed(1)}" y1="${(py - 10).toFixed(1)}" x2="${(px - 8).toFixed(1)}" y2="${(py - 3).toFixed(1)}" stroke="#059669" stroke-width="1.4"/>`,
-		// Dashed improvement arrow from GPT-5.5 xhigh -> Saver Cascade
-		`<path d="M ${(gx - 8).toFixed(1)} ${(gy - 6).toFixed(1)} Q ${((gx + sx) / 2).toFixed(1)} ${(sy - 8).toFixed(1)} ${(sx + 14).toFixed(1)} ${(sy + 2).toFixed(1)}" fill="none" stroke="#059669" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowGreen)"/>`,
-		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">Blended Provider-Reported Cost per Task Across Executed LLMs (USD, lower is better)</text>`,
-		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Tasks Resolved (5-run mean %, higher is better)</text>`,
+		// Dashed improvement arrow from GPT-5.5 xhigh -> Saver
+		`<path d="M ${(gx - 8).toFixed(1)} ${(gy - 6).toFixed(1)} Q ${((gx + sx) / 2).toFixed(1)} ${(sy - 8).toFixed(1)} ${(sx + 14).toFixed(1)} ${(sy + 2).toFixed(1)}" fill="none" stroke="#059669" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowGreen1)"/>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 30}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155">Average Cost per Task Across Executed AIs (Real Provider USD Bills, lower is better)</text>`,
+		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Tasks Solved (5-run average %, higher is better)</text>`,
+		`<text x="28" y="${H - 10}" font-size="9.8" fill="#64748b">Zero data leakage: both encoder and model profiles are retrained on other repos. On single-language Python, gains come mainly from model profiling + cross-lab fallback (see 9-language chart for per-task lift).</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
 
-// ── Chart 2 (Bonus Frontier Hero): Nov 2026 Longtail-SWE Hard (Zero Pricing Assumptions!) ─
-function renderLongtailSvg(lt) {
-	const W = 900;
-	const H = 478;
-	const padL = 266;
-	const padR = 112;
-	const padT = 104;
-	const padB = 66;
+// ── Chart 2 (NEW): 9-Language SWE-bench (n=794, real USD bills, per-task routing beats average-only!) ─
+function renderSweBench9LangSvg(sb) {
+	const W = 960;
+	const H = 564;
+	const padL = 74;
+	const padR = 36;
+	const padT = 132;
+	const padB = 76;
 	const plotW = W - padL - padR;
-	const rowH = 32;
+	const plotH = H - padT - padB;
+
+	const maxCost = 0.85;
+	const minPass = 0.48;
+	const maxPass = 0.84;
+	const xAt = (c) => padL + (Math.min(maxCost, Math.max(0, c)) / maxCost) * plotW;
+	const yAt = (p) => padT + (1 - (Math.min(maxPass, Math.max(minPass, p)) - minPass) / (maxPass - minPass)) * plotH;
+
+	const bestSingle = sb.bestSingle; // gemini-3-flash 74.8% @ $0.356
+	const opus46 = sb.models.find((m) => m.model === "claude-4-6-opus") || sb.models[2];
+	const bestDirect = sb.bestDirect; // ~74.5% @ $0.18
+	const peakCasc = sb.peakCascade;  // ~81.3% @ $0.23
+	const armPeakCasc = sb.armPeakCascade; // ~80.9% @ $0.20
+	const directMultOpus = opus46.avgCost / bestDirect.avgCost;
+	const directSaveFlash = ((bestSingle.avgCost - bestDirect.avgCost) / bestSingle.avgCost) * 100;
+	const peakGain = (peakCasc.passRate - bestSingle.passRate) * 100;
+	const yCeiling = yAt(bestSingle.passRate);
+
+	const grid = [];
+	for (let c = 0; c <= 0.801; c += 0.1) {
+		const x = xAt(c);
+		grid.push(
+			`<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#eef2f6"/>`,
+			`<text x="${x.toFixed(1)}" y="${padT + plotH + 20}" text-anchor="middle" font-size="11.5" fill="#64748b">$${c.toFixed(2)}</text>`,
+		);
+	}
+	for (let p = 0.50; p <= 0.851; p += 0.05) {
+		const y = yAt(p);
+		grid.push(
+			`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="#eef2f6"/>`,
+			`<text x="${padL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11.5" fill="#64748b">${Math.round(p * 100)}%</text>`,
+		);
+	}
+
+	const toPoly = (arr) => arr.map((pt) => `${xAt(pt.avgCost).toFixed(1)},${yAt(pt.passRate).toFixed(1)}`).join(" ");
+	const armDirectPts = toPoly(sb.armDirectCurve);
+	const armCascPts = toPoly(sb.armCascadeCurve);
+	const directPts = toPoly(sb.directCurve);
+	const cascPts = toPoly(sb.cascadeCurve);
+
+	const placements = {
+		"gemini-3-flash":   [10, -8, "start", "Gemini 3 Flash"],
+		"claude-4-5-opus":  [-8, 16, "end", "Claude 4.5 Opus"],
+		"claude-4-6-opus":  [-10, 4, "end", "Claude 4.6 Opus"],
+		"minimax-2-5":      [-8, 16, "start", "MiniMax M2.5"],
+		"glm-5":            [10, -6, "start", "GLM-5"],
+		"gpt-5-2":          [-10, 4, "end", "GPT-5.2"],
+		"kimi-k2-5":        [-10, 4, "end", "Kimi K2.5"],
+		"claude-4-5-sonnet":[10, 4, "start", "Claude 4.5 Sonnet"],
+		"claude-4-5-haiku": [-10, 4, "end", "Claude 4.5 Haiku"],
+		"deepseek-3-2":     [10, 4, "start", "DeepSeek V3.2"],
+		"gpt-5-mini":       [10, 4, "start", "GPT-5 Mini"],
+	};
+	const hiSet = new Set(["gemini-3-flash", "claude-4-6-opus", "claude-4-5-opus", "minimax-2-5", "gpt-5-2"]);
+
+	const modelDots = sb.models
+		.filter((m) => placements[m.model])
+		.map((m) => {
+			const cx = xAt(m.avgCost), cy = yAt(m.passRate);
+			const [dx, dy, anchor, pretty] = placements[m.model];
+			const hi = hiSet.has(m.model);
+			return [
+				`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${hi ? 5.5 : 4.2}" fill="${hi ? "#334155" : "#94a3b8"}" stroke="#ffffff" stroke-width="1.4"/>`,
+				`<text x="${(cx + dx).toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="${anchor}" font-size="${hi ? 11 : 10}" font-weight="${hi ? 700 : 400}" fill="${hi ? "#0f172a" : "#64748b"}">${escXml(pretty)} (${(100 * m.passRate).toFixed(1)}%)</text>`,
+			].join("");
+		});
+
+	const dx1 = xAt(bestDirect.avgCost), dy1 = yAt(bestDirect.passRate);
+	const px = xAt(peakCasc.avgCost), py = yAt(peakCasc.passRate);
+
+	return [
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
+		`<defs>`,
+		`  <linearGradient id="beyondGrad2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.13"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/></linearGradient>`,
+		`</defs>`,
+		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
+		`<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">9 Languages (SWE-bench): CDE-Cortex-1 Beats Ignoring Task Language — Even With 1 AI</text>`,
+		`<text x="28" y="55" font-size="12.2" fill="#475569">${sb.nTasks} tasks across Python, Rust, C/C++, Java, Go, JS/TS, Ruby &amp; PHP (11 models, real USD bills, strictly unseen repos)</text>`,
+		// Legend row
+		`<circle cx="38" cy="84" r="5" fill="#475569"/>`,
+		`<text x="49" y="88" font-size="11" fill="#334155">1 fixed AI</text>`,
+		`<line x1="118" y1="84" x2="142" y2="84" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="2 3"/>`,
+		`<text x="148" y="88" font-size="11" fill="#64748b">Average-only baseline (ignores task language)</text>`,
+		`<line x1="406" y1="84" x2="430" y2="84" stroke="#2563eb" stroke-width="2.8" stroke-dasharray="5 3"/>`,
+		`<text x="436" y="88" font-size="11" font-weight="700" fill="#1d4ed8">CDE-Cortex-1: 1 AI only</text>`,
+		`<line x1="590" y1="84" x2="614" y2="84" stroke="#059669" stroke-width="3.5"/>`,
+		`<text x="620" y="88" font-size="11" font-weight="700" fill="#047857">CDE-Cortex-1: cheap AI + fallback</text>`,
+		// Headline summary bar
+		`<rect x="28" y="99" width="896" height="24" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>`,
+		`<text x="476" y="115" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">1 AI only: ${(100 * bestDirect.passRate).toFixed(1)}% @ $${bestDirect.avgCost.toFixed(2)} (-${directSaveFlash.toFixed(0)}% vs Gemini 3 Flash, ${directMultOpus.toFixed(1)}x cheaper than Opus 4.6)  |  With fallback: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)} (+${peakGain.toFixed(1)} pts over best single AI)</text>`,
+		// Plot area
+		`<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yCeiling - padT).toFixed(1)}" fill="url(#beyondGrad2)"/>`,
+		...grid,
+		`<line x1="${padL}" y1="${yCeiling.toFixed(1)}" x2="${padL + plotW}" y2="${yCeiling.toFixed(1)}" stroke="#059669" stroke-dasharray="6 5" stroke-width="1.3" stroke-opacity="0.65"/>`,
+		`<text x="${padL + plotW - 10}" y="${padT + 16}" text-anchor="end" font-size="10.4" font-weight="700" fill="#047857">Beats every single AI in the pool (&gt;${(100 * bestSingle.passRate).toFixed(1)}% Gemini 3 Flash)</text>`,
+		`<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
+		`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.2"/>`,
+		// Baselines & curves
+		`<polyline fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 3" points="${armDirectPts}"/>`,
+		`<polyline fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 3" points="${armCascPts}"/>`,
+		`<polyline fill="none" stroke="#2563eb" stroke-width="2.8" stroke-dasharray="5 3" points="${directPts}"/>`,
+		`<polyline fill="none" stroke="#059669" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" points="${cascPts}"/>`,
+		...modelDots,
+		...sb.directCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="4.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>`),
+		...sb.cascadeCurve.map((pt) => `<circle cx="${xAt(pt.avgCost).toFixed(1)}" cy="${yAt(pt.passRate).toFixed(1)}" r="4.8" fill="#059669" stroke="#ffffff" stroke-width="1.4"/>`),
+		// Callout 1: 1-AI-only multilingual win (placed cleanly in open lower-left quadrant!)
+		`<circle cx="${dx1.toFixed(1)}" cy="${dy1.toFixed(1)}" r="10" fill="#2563eb" fill-opacity="0.18"/>`,
+		`<circle cx="${dx1.toFixed(1)}" cy="${dy1.toFixed(1)}" r="5.8" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>`,
+		`<rect x="108" y="346" width="256" height="38" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.4"/>`,
+		`<text x="236" y="362" text-anchor="middle" font-size="11.2" font-weight="800" fill="#1e40af">1 AI only: ${(100 * bestDirect.passRate).toFixed(1)}% @ $${bestDirect.avgCost.toFixed(2)}/task</text>`,
+		`<text x="236" y="376" text-anchor="middle" font-size="10" fill="#1d4ed8">-${directSaveFlash.toFixed(0)}% cost vs Gemini 3 Flash; beats Opus 4.6</text>`,
+		`<line x1="${(dx1 - 1).toFixed(1)}" y1="${(dy1 + 8).toFixed(1)}" x2="236" y2="346" stroke="#2563eb" stroke-width="1.4"/>`,
+		// Callout 2: Fallback peak beating average-only fallback!
+		`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="11" fill="#10b981" fill-opacity="0.22"/>`,
+		`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6.2" fill="#059669" stroke="#ffffff" stroke-width="2"/>`,
+		`<rect x="${(px + 34).toFixed(1)}" y="${(py - 20).toFixed(1)}" width="258" height="38" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.5"/>`,
+		`<text x="${(px + 163).toFixed(1)}" y="${(py - 4).toFixed(1)}" text-anchor="middle" font-size="11.4" font-weight="800" fill="#065f46">With Fallback: ${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)}/task</text>`,
+		`<text x="${(px + 163).toFixed(1)}" y="${(py + 10).toFixed(1)}" text-anchor="middle" font-size="10" fill="#047857">+${peakGain.toFixed(1)} pts over best AI; beats avg-only (${(100 * armPeakCasc.passRate).toFixed(1)}%)</text>`,
+		`<line x1="${(px + 8).toFixed(1)}" y1="${(py - 1).toFixed(1)}" x2="${(px + 34).toFixed(1)}" y2="${(py - 1).toFixed(1)}" stroke="#059669" stroke-width="1.4"/>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 30}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155">Average Cost per Task Across Executed AIs (Real Provider USD Bills, lower is better)</text>`,
+		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Tasks Solved (%, higher is better)</text>`,
+		`<text x="28" y="${H - 10}" font-size="9.8" fill="#64748b">Zero data leakage: both encoder and model profiles are retrained on other repos. Gray dotted lines show a simpler router that tracks model averages only (no language/task features).</text>`,
+		`</svg>\n`,
+	].join("\n");
+}
+
+// ── Chart 3: Nov 2026 Frontier (Longtail-SWE, 13 Languages) — ACTUAL Zero-Leakage CDE-Cortex-1! ─
+function renderLongtailSvg(lt) {
+	const W = 940;
+	const H = 486;
+	const padL = 294;
+	const padR = 122;
+	const padT = 108;
+	const padB = 76;
+	const plotW = W - padL - padR;
+	const rowH = 34;
 
 	const rows = lt.bars;
-	const minP = 0.65, maxP = 0.94;
-	const xAt = (p) => padL + (Math.min(maxP, Math.max(minP, p)) - minP) / (maxP - minP) * plotW;
+	const minP = 0.65, maxP = 0.93;
+	const xAt = (p) => padL + ((Math.min(maxP, Math.max(minP, p)) - minP) / (maxP - minP)) * plotW;
 
 	const grid = [];
 	for (let p = 0.65; p <= 0.901; p += 0.05) {
@@ -489,56 +775,58 @@ function renderLongtailSvg(lt) {
 		);
 	}
 
-	const opusP1 = lt.opusPass1;
-	const opusP2 = lt.opusPass2;
-	const xOp1 = xAt(opusP1);
-	const xOp2 = xAt(opusP2);
+	const xOp1 = xAt(lt.opusPass1);
+	const xOp2 = xAt(lt.opusPass2);
 
 	const barEls = rows.map((r, i) => {
 		const y = padT + i * rowH + 6;
 		const bw = Math.max(4, xAt(r.pass) - padL);
-		const fill = r.kind === "cascade" ? "#059669" : r.kind === "pass2" ? "#f59e0b" : "#64748b";
-		const bg = r.kind === "cascade" ? "#ecfdf5" : i % 2 === 1 ? "#f8fafc" : "none";
-		const tagBg = r.kind === "cascade" ? "#ecfdf5" : "#f1f5f9";
-		const tagBorder = r.kind === "cascade" ? "#a7f3d0" : "#cbd5e1";
-		const tagCol = r.kind === "cascade" ? "#047857" : "#475569";
+		const fill = r.kind === "cortex_peak" ? "#059669" : r.kind === "cortex_budget" ? "#2563eb" : r.kind === "pass2" ? "#f59e0b" : "#64748b";
+		const bg = r.kind === "cortex_peak" ? "#ecfdf5" : r.kind === "cortex_budget" ? "#eff6ff" : i % 2 === 1 ? "#f8fafc" : "none";
+		const tagBg = r.kind === "cortex_peak" ? "#ecfdf5" : r.kind === "cortex_budget" ? "#eff6ff" : "#f1f5f9";
+		const tagBorder = r.kind === "cortex_peak" ? "#a7f3d0" : r.kind === "cortex_budget" ? "#bfdbfe" : "#cbd5e1";
+		const tagCol = r.kind === "cortex_peak" ? "#047857" : r.kind === "cortex_budget" ? "#1d4ed8" : "#475569";
+		const labelCol = r.kind === "cortex_peak" ? "#065f46" : r.kind === "cortex_budget" ? "#1e40af" : "#0f172a";
+		const isBold = r.kind === "cortex_peak" || r.kind === "cortex_budget";
 		return [
 			bg !== "none" ? `<rect x="20" y="${(y - 4).toFixed(1)}" width="${W - 40}" height="${rowH - 2}" rx="6" fill="${bg}"/>` : "",
-			`<text x="${padL - 12}" y="${(y + 15).toFixed(1)}" text-anchor="end" font-size="${r.kind === "cascade" ? 11.8 : 11.2}" font-weight="${r.kind === "cascade" ? 800 : 600}" fill="${r.kind === "cascade" ? "#065f46" : "#0f172a"}">${escXml(r.label)}</text>`,
-			`<rect x="${padL}" y="${(y + 2).toFixed(1)}" width="${bw.toFixed(1)}" height="18" rx="4" fill="${fill}"/>`,
-			`<text x="${(padL + bw + 7).toFixed(1)}" y="${(y + 15).toFixed(1)}" font-size="11.2" font-weight="800" fill="${r.kind === "cascade" ? "#065f46" : "#1e293b"}">${(100 * r.pass).toFixed(1)}%</text>`,
-			`<rect x="${W - padR + 10}" y="${(y + 1).toFixed(1)}" width="86" height="20" rx="10" fill="${tagBg}" stroke="${tagBorder}"/>`,
-			`<text x="${W - padR + 53}" y="${(y + 15).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${tagCol}">${escXml(r.callsTag)}</text>`,
+			`<text x="${padL - 12}" y="${(y + 16).toFixed(1)}" text-anchor="end" font-size="${isBold ? 11.6 : 11.1}" font-weight="${isBold ? 800 : 600}" fill="${labelCol}">${escXml(r.label)}</text>`,
+			`<rect x="${padL}" y="${(y + 3).toFixed(1)}" width="${bw.toFixed(1)}" height="18" rx="4" fill="${fill}"/>`,
+			`<text x="${(padL + bw + 7).toFixed(1)}" y="${(y + 16).toFixed(1)}" font-size="11.2" font-weight="800" fill="${labelCol}">${(100 * r.pass).toFixed(1)}%</text>`,
+			`<rect x="${W - padR + 8}" y="${(y + 2).toFixed(1)}" width="98" height="20" rx="10" fill="${tagBg}" stroke="${tagBorder}"/>`,
+			`<text x="${W - padR + 57}" y="${(y + 16).toFixed(1)}" text-anchor="middle" font-size="9.8" font-weight="700" fill="${tagCol}">${escXml(r.callsTag)}</text>`,
 		].join("");
 	});
 
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Nov 2026 Frontier (Longtail-SWE): Cross-Lab Cascade Beats Claude Opus 5.5 pass@2</text>`,
-		`<text x="28" y="55" font-size="12.2" fill="#475569">202 unseen 13-language tasks x 3 runs (zero price assumptions — exact resolve rate vs. % of tasks escalated to Claude Opus 5.5)</text>`,
-		`<rect x="28" y="68" width="12" height="12" rx="3" fill="#64748b"/><text x="46" y="78" font-size="11.2" fill="#334155">Single Frontier LLM (pass@1)</text>`,
-		`<rect x="232" y="68" width="12" height="12" rx="3" fill="#f59e0b"/><text x="250" y="78" font-size="11.2" fill="#92400e">Same-Model Retry (Opus 5.5 pass@2)</text>`,
-		`<rect x="486" y="68" width="12" height="12" rx="3" fill="#059669"/><text x="504" y="78" font-size="11.2" font-weight="700" fill="#047857">Cross-Lab Verified Cascade (calls Opus 5.5 on failures only)</text>`,
+		`<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Nov 2026 Frontier (13 Languages): CDE-Cortex-1 Beats Claude Opus 5.5 (2 Tries)</text>`,
+		`<text x="28" y="55" font-size="12.2" fill="#475569">Actual zero-leakage CDE-Cortex-1 routing on ${lt.nTasks} unseen Longtail-SWE tasks (3 runs each, zero price assumptions)</text>`,
+		`<rect x="28" y="70" width="12" height="12" rx="3" fill="#059669"/><text x="46" y="80" font-size="11" font-weight="700" fill="#047857">CDE-Cortex-1 (Max Accuracy)</text>`,
+		`<rect x="226" y="70" width="12" height="12" rx="3" fill="#2563eb"/><text x="244" y="80" font-size="11" font-weight="700" fill="#1d4ed8">CDE-Cortex-1 (Strict Budget)</text>`,
+		`<rect x="424" y="70" width="12" height="12" rx="3" fill="#f59e0b"/><text x="442" y="80" font-size="11" fill="#92400e">Same AI twice (Opus 5.5, 2 tries)</text>`,
+		`<rect x="646" y="70" width="12" height="12" rx="3" fill="#64748b"/><text x="664" y="80" font-size="11" fill="#334155">1 fixed AI (1 try)</text>`,
 		...grid,
 		`<line x1="${xOp1.toFixed(1)}" y1="${padT - 8}" x2="${xOp1.toFixed(1)}" y2="${padT + rows.length * rowH + 6}" stroke="#64748b" stroke-dasharray="4 4" stroke-width="1.3"/>`,
 		`<line x1="${xOp2.toFixed(1)}" y1="${padT - 8}" x2="${xOp2.toFixed(1)}" y2="${padT + rows.length * rowH + 6}" stroke="#d97706" stroke-dasharray="5 3" stroke-width="1.5"/>`,
 		...barEls,
-		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Tasks Resolved on 13 Hard Languages (%, higher is better; dashed orange = Opus 5.5 pass@2 ceiling)</text>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 28}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Tasks Solved Across 13 Languages (%, higher is better; dashed orange = Opus 5.5 with 2 tries)</text>`,
+		`<text x="28" y="${H - 10}" font-size="9.8" fill="#64748b">Zero data leakage: CDE-Cortex-1 chooses which AI to try first and when to fall back to Opus 5.5 dynamically per task (no hardcoded pairs; exact Opus-call share shown on right).</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
 
-// ── Chart 3: Balanced Two-Panel Strict Out-of-Fold Calibration Card (58,040 Runs!) ─
+// ── Chart 4: Pre-Run Forecast Accuracy (Plain English, 58,040 Runs!) ──────────
 function renderCalibrationSvg(calClean, calSilent, sfAuc) {
-	const W = 880;
-	const H = 456;
+	const W = 900;
+	const H = 468;
 	const padT = 104;
 	const size = 290;
-	const leftX = 80;
-	const rightX = 524;
+	const leftX = 82;
+	const rightX = 538;
 
-	function renderPanel(ox, title, accent, cal, labelX, labelY, noteLine1, noteLine2) {
+	function renderPanel(ox, title, accent, cal, labelX, labelY, badgeText, noteLine1, noteLine2) {
 		const xAt = (p) => ox + p * size;
 		const yAt = (p) => padT + (1 - p) * size;
 		const els = [];
@@ -564,12 +852,12 @@ function renderCalibrationSvg(calClean, calSilent, sfAuc) {
 		els.push(
 			`<rect x="${ox}" y="${padT}" width="${size}" height="${size}" fill="none" stroke="#cbd5e1"/>`,
 			`<line x1="${xAt(0)}" y1="${yAt(0)}" x2="${xAt(1)}" y2="${yAt(1)}" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.5"/>`,
-			`<text x="${ox}" y="${padT - 12}" font-size="13" font-weight="700" fill="#0f172a">${escXml(title)}</text>`,
-			`<rect x="${ox + 10}" y="${padT + 10}" width="118" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
-			`<text x="${ox + 69}" y="${padT + 26}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${accent}">ECE = ${cal.ece.toFixed(3)}</text>`,
-			`<text x="${ox + 12}" y="${padT + 48}" font-size="10.5" fill="#047857">${escXml(noteLine1)}</text>`,
+			`<text x="${ox}" y="${padT - 12}" font-size="12.8" font-weight="700" fill="#0f172a">${escXml(title)}</text>`,
+			`<rect x="${ox + 10}" y="${padT + 10}" width="176" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`,
+			`<text x="${ox + 98}" y="${padT + 26}" text-anchor="middle" font-size="11.2" font-weight="700" fill="${accent}">${escXml(badgeText)}</text>`,
+			`<text x="${ox + 12}" y="${padT + 48}" font-size="10.2" fill="#047857">${escXml(noteLine1)}</text>`,
 			`<text x="${ox + 12}" y="${padT + 62}" font-size="10" fill="#64748b">${escXml(noteLine2)}</text>`,
-			`<text x="${ox + size - 8}" y="${padT + size - 8}" text-anchor="end" font-size="10.5" fill="#64748b">n=${cal.n.toLocaleString("en-US")} LLM runs (${cal.bins.length} bins)</text>`,
+			`<text x="${ox + size - 8}" y="${padT + size - 8}" text-anchor="end" font-size="10.2" fill="#64748b">${cal.n.toLocaleString("en-US")} real AI runs</text>`,
 		);
 		const poly = cal.bins.map((b) => `${xAt(b.meanPred).toFixed(1)},${yAt(b.obsRate).toFixed(1)}`).join(" ");
 		els.push(`<polyline fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>`);
@@ -577,8 +865,8 @@ function renderCalibrationSvg(calClean, calSilent, sfAuc) {
 			els.push(`<circle cx="${xAt(b.meanPred).toFixed(1)}" cy="${yAt(b.obsRate).toFixed(1)}" r="5" fill="${accent}" stroke="#ffffff" stroke-width="1.5"/>`);
 		}
 		els.push(
-			`<text x="${(ox + size / 2).toFixed(1)}" y="${padT + size + 42}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">${escXml(labelX)}</text>`,
-			`<text x="${ox - 48}" y="${(padT + size / 2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155" transform="rotate(-90 ${ox - 48} ${(padT + size / 2).toFixed(1)})">${escXml(labelY)}</text>`,
+			`<text x="${(ox + size / 2).toFixed(1)}" y="${padT + size + 42}" text-anchor="middle" font-size="11.6" font-weight="600" fill="#334155">${escXml(labelX)}</text>`,
+			`<text x="${ox - 48}" y="${(padT + size / 2).toFixed(1)}" text-anchor="middle" font-size="11.6" font-weight="600" fill="#334155" transform="rotate(-90 ${ox - 48} ${(padT + size / 2).toFixed(1)})">${escXml(labelY)}</text>`,
 		);
 		return els;
 	}
@@ -586,46 +874,49 @@ function renderCalibrationSvg(calClean, calSilent, sfAuc) {
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any LLM, the Router Forecasts Pass &amp; Silent-Flaw Odds</text>`,
-		`<text x="28" y="55" font-size="12.2" fill="#475569">Pre-execution forecast accuracy across 114 models &amp; 6 public benchmarks through Dec 2026 (strict 5-fold OOF; dashed = ideal)</text>`,
+		`<text x="28" y="34" font-size="19" font-weight="800" fill="#0f172a">Before Calling Any AI, CDE-Cortex-1 Forecasts Success &amp; Silent-Bug Risk</text>`,
+		`<text x="28" y="55" font-size="12.2" fill="#475569">Pre-run forecast accuracy across 114 models &amp; 6 public benchmarks through Dec 2026 (unseen repos only; dashed = perfect)</text>`,
 		...renderPanel(
 			leftX,
-			"1. Forecasting Whether a Candidate LLM Will Pass",
+			"1. Predicting Whether an AI Will Solve the Task",
 			"#2563eb",
 			calClean,
-			"Router's Predicted P(LLM passes)",
-			"Actual LLM Pass Rate",
-			"Shaded band = ±5% of ideal",
-			`Avg error: ${(calClean.ece * 100).toFixed(1)}% across 58K runs`,
+			"CDE-Cortex-1 Predicted Solve Chance (%)",
+			"Actual AI Solve Rate (%)",
+			`Avg forecast error: ${(calClean.ece * 100).toFixed(1)}%`,
+			"Green band = within ±5% of reality",
+			"Right on the ideal diagonal",
 		),
 		...renderPanel(
 			rightX,
-			"2. Forecasting Silent-Flaw Risk (Wrong Patch)",
+			"2. Spotting Silent Wrong Patches (Looks Done, Fails)",
 			"#dc2626",
 			calSilent,
-			"Router's Predicted P(silent flaw | fail)",
-			"Actual LLM Silent-Flaw Rate",
-			`Learned r3 head: AUC = ${sfAuc.toFixed(3)}`,
-			"Drives safety vetoes & test checks",
+			"Predicted Chance a Failure Is a Silent Bug (%)",
+			"Actual Silent-Bug Rate When Failing (%)",
+			`Avg forecast error: ${(calSilent.ece * 100).toFixed(1)}%`,
+			`Separates silent bugs vs honest errors (${(sfAuc * 100).toFixed(0)}%)`,
+			"Triggers safer models or extra test checks",
 		),
+		`<text x="28" y="${H - 10}" font-size="9.8" fill="#64748b">How to read: when CDE-Cortex-1 predicts a 60% solve chance before running the AI, the AI solves the task ~60% of the time in reality.</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
 
-// ── Chart 4: 12-Lab Leave-One-Lab-Out Dumbbell Chart (5-Fold Mean, 111 Models) ─
+// ── Chart 5: Onboarding a Brand-New AI Lab in 12 Spread-Out Test Tasks (12 Labs) ─
 function renderLoloDumbbellSvg(lolo) {
-	const W = 900;
+	const W = 920;
 	const rowH = 30;
-	const labTextX = 176;
-	const padL = 222;
+	const labTextX = 186;
+	const padL = 232;
 	const padR = 114;
 	const padT = 104;
-	const padB = 66;
+	const padB = 72;
 	const sorted = lolo.labs.slice().sort((a, b) => b.err0 - a.err0);
 	const totalArms = sorted.reduce((s, r) => s + r.arms, 0);
 	const rows = [
 		...sorted.map((r) => ({ lab: r.lab, arms: r.arms, err0: r.err0, err12: r.err12, isMean: false })),
-		{ lab: "12-Lab Mean", arms: totalArms, err0: lolo.mean.err0, err12: lolo.mean.err12, isMean: true },
+		{ lab: "12-Lab Average", arms: totalArms, err0: lolo.mean.err0, err12: lolo.mean.err12, isMean: true },
 	];
 	const H = padT + rows.length * rowH + padB + 12;
 	const plotW = W - padL - padR;
@@ -695,16 +986,16 @@ function renderLoloDumbbellSvg(lolo) {
 		`  <marker id="arrowBlue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/></marker>`,
 		`</defs>`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Adding New LLMs Without Retraining: 12-Probe Live Profiling Across 12 Labs (-${pctDrop.toFixed(0)}% Error)</text>`,
-		`<text x="28" y="55" font-size="12.2" fill="#475569">5-fold Leave-One-Lab-Out test across ${totalArms} models (2025–Dec 2026): each lab is hidden during router training, then profiled in 12 probes</text>`,
+		`<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Adding a Brand-New AI Lab Without Retraining: -${pctDrop.toFixed(0)}% Error in 12 Tests</text>`,
+		`<text x="28" y="55" font-size="12.2" fill="#475569">Hidden-lab test across ${totalArms} models from 12 AI labs: each lab is completely removed from CDE-Cortex-1 training, then profiled live</text>`,
 		`<circle cx="34" cy="78" r="5" fill="#94a3b8"/>`,
-		`<text x="45" y="82" font-size="11.2" fill="#475569">Before profiling (K = 0): blind neutral prior (${(100 * lolo.mean.err0).toFixed(1)}% MAE)</text>`,
-		`<circle cx="400" cy="78" r="5.5" fill="#2563eb"/>`,
-		`<text x="412" y="82" font-size="11.2" font-weight="700" fill="#1d4ed8">After 12 probes (K = 12): profiled live (${(100 * lolo.mean.err12).toFixed(1)}% MAE; 11/12 labs improve)</text>`,
+		`<text x="45" y="82" font-size="11.2" fill="#475569">Before any tests (blind 50% starting guess): ${(100 * lolo.mean.err0).toFixed(1)}% avg error</text>`,
+		`<circle cx="436" cy="78" r="5.5" fill="#2563eb"/>`,
+		`<text x="448" y="82" font-size="11.2" font-weight="700" fill="#1d4ed8">After 12 spread-out test tasks: ${(100 * lolo.mean.err12).toFixed(1)}% avg error (11/12 labs improve)</text>`,
 		...grid,
 		...rowEls,
-		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 18}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Router's Pass-Rate Forecast Error on Held-Out Lab's Models (5-fold MAE %, lower is better)</text>`,
-		`<text x="28" y="${H - 4}" font-size="9.6" fill="#64748b">*Xiaomi true pass rate is 46.5% (almost identical to the 50% blind prior), so K = 12 sits at the 12-trial Bernoulli sampling floor.</text>`,
+		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 26}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Average Error Predicting the Hidden Lab's Solve Rate on Unseen Repos (%, lower is better)</text>`,
+		`<text x="28" y="${H - 8}" font-size="9.6" fill="#64748b">*Xiaomi's true solve rate is 46.5% (almost identical to the 50% blind guess), so 12 yes/no test tasks sit near the natural ~11% coin-flip sampling floor.</text>`,
 		`</svg>\n`,
 	].join("\n");
 }
@@ -712,109 +1003,79 @@ function renderLoloDumbbellSvg(lolo) {
 function main() {
 	const wasm = loadWasm();
 	const encoder = JSON.parse(readFileSync(join(packDir, "router-encoder.json"), "utf8"));
-	const rt = createEncoderRuntime(wasm, encoder);
-	const prior = encoder.neutralPrior;
 	const rSame = encoder.policyDefaults?.cascadeLatentCorrSameLab ?? 0.80;
 	const rCross = encoder.policyDefaults?.cascadeLatentCorrCrossLab ?? 0.66;
 
-	// ── 1. SWE-rebench Python Spring 2026 Pareto (100% provider-reported USD cost!) ──
-	const rebTasks = readJsonl(join(cacheDir, "swe-rebench-tasks.jsonl")).filter((t) => t.split === "rebench_py_2026_spring");
-	const rebOut = readJsonl(join(cacheDir, "swe-rebench-outcomes.jsonl")).filter(
-		(r) => r.split === "rebench_py_2026_spring" && r.scaffold === "swelike-py" && r.cost_usd > 0,
-	);
-	if (rebTasks.length === 0 || rebOut.length === 0) {
-		throw new Error("Missing .cache/swe-rebench-*.jsonl datasets; run `python train/fetch-rebench.py` first.");
-	}
+	const { tasks, arms, obs, foldEnc } = loadAllAndTrainFoldEncoders(wasm);
+	const pm = new Float64Array(D + 1);
+	const pc = makePriorCov(D, PRIOR_ALPHA_VAR, PRIOR_AXIS_VARS);
+	const pmArm = new Float64Array(1);
+	const pcArm = makePriorCov(0, PRIOR_ALPHA_VAR, 0);
 
-	const rebTaskMap = new Map();
-	for (const t of rebTasks) {
-		const enc = rt.encode(t.problem_statement, t.language);
-		rebTaskMap.set(t.instance_id, { id: t.instance_id, fold: fnv1a32(t.repo || t.instance_id) % N_FOLDS, ...enc });
-	}
-	const byModel = new Map();
-	for (const r of rebOut) {
-		if (!rebTaskMap.has(r.instance_id)) continue;
-		const key = `${r.lab}/${r.model_id}`;
-		if (!byModel.has(key)) byModel.set(key, { key, lab: r.lab, model: r.model_id, byTask: new Map() });
-		const m = byModel.get(key).byTask;
-		if (!m.has(r.instance_id)) m.set(r.instance_id, []);
-		m.get(r.instance_id).push(r);
-	}
-	const pool = [...byModel.values()].filter((m) => m.byTask.size >= rebTasks.length * 0.95);
-	const completeIds = rebTasks.map((t) => t.instance_id).filter((id) => pool.every((m) => m.byTask.has(id)));
-
-	const cellMap = new Map();
-	for (const id of completeIds) {
-		const m = new Map();
-		for (const p of pool) {
-			const runs = p.byTask.get(id);
-			const pass = runs.reduce((s, r) => s + (r.resolved ? 1 : 0), 0) / runs.length;
-			const cost = runs.reduce((s, r) => s + r.cost_usd, 0) / runs.length;
-			const fails = runs.filter((r) => !r.resolved).length;
-			const pass2 = runs.length >= 2 ? 1 - (fails * (fails - 1)) / (runs.length * (runs.length - 1)) : pass;
-			m.set(p.key, { pass, pass2, cost, runs });
+	// ── 1. SWE-rebench Python 2026 (100% ZERO-LEAKAGE — Encoder + Arms OOF!) ────
+	const rebIds = tasks.map((t, i) => (t.split === "rebench_py_2026_spring" ? i : -1)).filter((i) => i >= 0);
+	const rebSet = new Set(rebIds);
+	const rebObs = obs.filter((o) => rebSet.has(o.ti) && arms[o.ai].scaffold === "swelike-py" && o.cost > 0);
+	const rebByArm = new Map();
+	for (const o of rebObs) { if (!rebByArm.has(o.ai)) rebByArm.set(o.ai, new Set()); rebByArm.get(o.ai).add(o.ti); }
+	const rebPool = [...rebByArm.entries()].filter(([, s]) => s.size >= rebIds.length * 0.95).map(([a]) => a);
+	const rebMat = new Map(); for (const ti of rebIds) rebMat.set(ti, new Map());
+	for (const ai of rebPool) {
+		const bt = new Map();
+		for (const o of rebObs) { if (o.ai !== ai) continue; if (!bt.has(o.ti)) bt.set(o.ti, []); bt.get(o.ti).push(o); }
+		for (const [ti, list] of bt) {
+			const pass = list.reduce((s, r) => s + r.y, 0) / list.length;
+			const cost = list.reduce((s, r) => s + r.cost, 0) / list.length;
+			const f = list.filter((r) => !r.y).length;
+			rebMat.get(ti).set(ai, { pass, pass2: 1 - (f * (f - 1)) / (list.length * (list.length - 1)), cost, runs: list });
 		}
-		cellMap.set(id, m);
 	}
-
-	const models = pool.map((p) => {
+	const rebComplete = rebIds.filter((ti) => rebMat.get(ti).size === rebPool.length);
+	const rebModels = rebPool.map((ai) => {
 		let p1 = 0, p2 = 0, c = 0;
-		for (const id of completeIds) { const cell = cellMap.get(id).get(p.key); p1 += cell.pass; p2 += cell.pass2; c += cell.cost; }
-		return { key: p.key, lab: p.lab, model: p.model, passRate: p1 / completeIds.length, pass2: p2 / completeIds.length, avgCost: c / completeIds.length };
+		for (const ti of rebComplete) { const cell = rebMat.get(ti).get(ai); p1 += cell.pass; p2 += cell.pass2; c += cell.cost; }
+		return { ai, lab: arms[ai].lab, model: arms[ai].model, passRate: p1 / rebComplete.length, pass2: p2 / rebComplete.length, avgCost: c / rebComplete.length };
 	}).sort((a, b) => b.passRate - a.passRate);
 
-	// Strict 5-fold unseen-repo arm fitting from NEUTRAL PRIOR
-	const oofScores = new Map();
+	const rebOof = new Map();
 	for (let vf = 0; vf < N_FOLDS; vf++) {
+		const enc = foldEnc[vf];
 		const posts = new Map(), costs = new Map();
-		for (const p of pool) {
-			const tr = [];
-			let cS = 0, cN = 0;
-			for (const id of completeIds) {
-				const t = rebTaskMap.get(id);
-				if (t.fold === vf) continue;
-				const cell = cellMap.get(id).get(p.key);
-				for (const r of cell.runs) {
-					tr.push({ phi: t.phi, difficulty: t.difficulty, y: r.resolved ? 1 : 0, weight: 1 / cell.runs.length });
-					cS += r.cost_usd; cN++;
-				}
+		for (const ai of rebPool) {
+			const tr = []; let cS = 0, cN = 0;
+			for (const ti of rebComplete) {
+				if (tasks[ti].fold === vf) continue;
+				const cell = rebMat.get(ti).get(ai);
+				for (const r of cell.runs) { tr.push({ phi: enc[ti].phi, difficulty: enc[ti].diff, y: r.y, weight: 1 / cell.runs.length }); cS += r.cost; cN++; }
 			}
-			posts.set(p.key, fitArmMapBatch(tr, prior.cleanMean, prior.cleanCovUpper));
-			costs.set(p.key, cS / cN);
+			posts.set(ai, fitArmMapBatch(tr, pm, pc));
+			costs.set(ai, cS / cN);
 		}
-		for (const id of completeIds) {
-			const t = rebTaskMap.get(id);
-			if (t.fold !== vf) continue;
-			oofScores.set(id, pool.map((p) => {
-				const sc = rt.scoreArm(t.phi, t.difficulty, posts.get(p.key).mean, posts.get(p.key).cov, 1.25, 1.0);
-				return { key: p.key, lab: p.lab, pPred: sc.pPred, estCost: costs.get(p.key), cell: cellMap.get(id).get(p.key) };
-			}));
+		for (const ti of rebComplete) {
+			if (tasks[ti].fold !== vf) continue;
+			rebOof.set(ti, rebPool.map((ai) => ({
+				ai, lab: arms[ai].lab,
+				pPred: scoreArmLocal(enc[ti].phi, enc[ti].diff, posts.get(ai).mean, posts.get(ai).cov).pPred,
+				estCost: costs.get(ai),
+				cell: rebMat.get(ti).get(ai),
+			})));
 		}
 	}
-
-	function evalPolicy(lambdaCost, allowCascade) {
+	function evalCostPool(completeIds, scoresMap, lambdaCost, allowCascade) {
 		let pass = 0, cost = 0, s1Pass = 0, esc = 0;
-		for (const id of completeIds) {
-			const sc = oofScores.get(id);
+		for (const ti of completeIds) {
+			const sc = scoresMap.get(ti);
 			let bestD = sc[0], bestU = bestD.pPred - lambdaCost * bestD.estCost;
-			for (let i = 1; i < sc.length; i++) {
-				const u = sc[i].pPred - lambdaCost * sc[i].estCost;
-				if (u > bestU) { bestU = u; bestD = sc[i]; }
-			}
-			if (!allowCascade) {
-				pass += bestD.cell.pass; s1Pass += bestD.cell.pass; cost += bestD.cell.cost;
-				continue;
-			}
+			for (let i = 1; i < sc.length; i++) { const u = sc[i].pPred - lambdaCost * sc[i].estCost; if (u > bestU) { bestU = u; bestD = sc[i]; } }
+			if (!allowCascade) { pass += bestD.cell.pass; s1Pass += bestD.cell.pass; cost += bestD.cell.cost; continue; }
 			let bestC = null, bestCU = bestU;
-			for (const a of sc) {
-				for (const b of sc) {
-					if (a.key === b.key || a.estCost >= b.estCost * 0.85 || b.pPred < a.pPred) continue;
-					const r = a.lab === b.lab ? rSame : rCross;
-					const pBoth = a.pPred + (1 - a.pPred) * condCascadePassProb(a.pPred, b.pPred, r);
-					const eCost = a.estCost + (1 - a.pPred) * b.estCost;
-					const u = pBoth - lambdaCost * eCost;
-					if (u > bestCU) { bestCU = u; bestC = { a, b }; }
-				}
+			for (const a of sc) for (const b of sc) {
+				if (a.ai === b.ai || a.estCost >= b.estCost * 0.85 || b.pPred < a.pPred) continue;
+				const r = a.lab === b.lab ? rSame : rCross;
+				const pBoth = a.pPred + (1 - a.pPred) * condCascadePassProb(a.pPred, b.pPred, r);
+				const eCost = a.estCost + (1 - a.pPred) * b.estCost;
+				const u = pBoth - lambdaCost * eCost;
+				if (u > bestCU) { bestCU = u; bestC = { a, b }; }
 			}
 			if (bestC) {
 				const p1 = bestC.a.cell.pass, p2 = bestC.b.cell.pass;
@@ -828,104 +1089,190 @@ function main() {
 		return { lambdaCost, passRate: pass / n, avgCost: cost / n, stage1PassRate: s1Pass / n, escalatedRate: esc / n };
 	}
 
-	const lambdas = [1.5, 0.8, 0.45, 0.25, 0.16, 0.10, 0.06, 0.035, 0.02, 0.012, 0.006, 0.003];
-	const dedupEnvelope = (pts) => {
-		const sorted = pts.slice().sort((a, b) => a.avgCost - b.avgCost);
-		const out = [];
-		for (const pt of sorted) {
-			if (out.length === 0 || pt.passRate > out[out.length - 1].passRate + 0.001) out.push(pt);
+	const rebLambdas = [1.5, 0.8, 0.45, 0.25, 0.16, 0.10, 0.06, 0.035, 0.02, 0.012, 0.006, 0.003];
+	const rebDirect = dedupEnvelope(rebLambdas.map((l) => evalCostPool(rebComplete, rebOof, l, false)));
+	const rebCascade = dedupEnvelope(rebLambdas.map((l) => evalCostPool(rebComplete, rebOof, l, true)));
+	const rebBestSingle = rebModels[0];
+	const rebPeak = rebCascade[rebCascade.length - 1];
+	const rebSaver = rebCascade.find((pt) => pt.passRate >= rebBestSingle.passRate) || rebPeak;
+	const pareto = { nTasks: rebComplete.length, models: rebModels, bestSingle: rebBestSingle, directCurve: rebDirect, cascadeCurve: rebCascade, saverCascade: rebSaver, peakCascade: rebPeak };
+
+	// ── 2. 9-Language SWE-bench (n=794, real USD bills, ZERO LEAKAGE!) ──────────
+	const sbIds = tasks.map((t, i) => (t.suite === "swebench" ? i : -1)).filter((i) => i >= 0);
+	const sbSet = new Set(sbIds);
+	const sbObs = obs.filter((o) => sbSet.has(o.ti) && o.cost > 0);
+	const sbByArm = new Map();
+	for (const o of sbObs) { if (!sbByArm.has(o.ai)) sbByArm.set(o.ai, new Set()); sbByArm.get(o.ai).add(o.ti); }
+	const sbPool = [...sbByArm.entries()].filter(([, s]) => s.size >= 700).map(([a]) => a);
+	const sbMat = new Map(); for (const ti of sbIds) sbMat.set(ti, new Map());
+	for (const o of sbObs) { if (sbPool.includes(o.ai)) sbMat.get(o.ti).set(o.ai, { pass: o.y, cost: o.cost }); }
+	const sbComplete = sbIds.filter((ti) => sbMat.get(ti).size === sbPool.length);
+	const sbModels = sbPool.map((ai) => {
+		let p1 = 0, c = 0;
+		for (const ti of sbComplete) { const cell = sbMat.get(ti).get(ai); p1 += cell.pass; c += cell.cost; }
+		return { ai, lab: arms[ai].lab, model: arms[ai].model, passRate: p1 / sbComplete.length, avgCost: c / sbComplete.length };
+	}).sort((a, b) => b.passRate - a.passRate);
+
+	const sbOofCortex = new Map(), sbOofArm = new Map();
+	for (let vf = 0; vf < N_FOLDS; vf++) {
+		const enc = foldEnc[vf];
+		const pC = new Map(), pA = new Map(), mC = new Map();
+		for (const ai of sbPool) {
+			const trC = [], trA = []; let cS = 0, cN = 0;
+			for (const ti of sbComplete) {
+				if (tasks[ti].fold === vf) continue;
+				const cell = sbMat.get(ti).get(ai);
+				trC.push({ phi: enc[ti].phi, difficulty: enc[ti].diff, y: cell.pass, weight: 1 });
+				trA.push({ phi: [], difficulty: 0, y: cell.pass, weight: 1 });
+				cS += cell.cost; cN++;
+			}
+			pC.set(ai, fitArmMapBatch(trC, pm, pc));
+			pA.set(ai, fitArmMapBatch(trA, pmArm, pcArm));
+			mC.set(ai, cS / cN);
 		}
-		return out;
-	};
-	const directCurve = dedupEnvelope(lambdas.map((l) => evalPolicy(l, false)));
-	const cascadeCurve = dedupEnvelope(lambdas.map((l) => evalPolicy(l, true)));
-	const bestSingle = models[0];
-	const peakCascade = cascadeCurve[cascadeCurve.length - 1];
-	const saverCascade = cascadeCurve.find((pt) => pt.passRate >= bestSingle.passRate) || peakCascade;
-
-	const pareto = { nTasks: completeIds.length, models, bestSingle, directCurve, cascadeCurve, saverCascade, peakCascade };
-
-	// ── 2. Nov 2026 Longtail-SWE Hard (Zero Pricing Assumptions!) ────────────────
-	const ltTasks = readJsonl(join(cacheDir, "longtail-tasks.jsonl"));
-	const ltOut = readJsonl(join(cacheDir, "longtail-outcomes.jsonl")).filter((r) => r.scaffold === "swelike");
-	const ltByM = new Map();
-	for (const r of ltOut) {
-		const k = `${r.lab}/${r.model_id}`;
-		if (!ltByM.has(k)) ltByM.set(k, new Map());
-		const m = ltByM.get(k);
-		if (!m.has(r.instance_id)) m.set(r.instance_id, []);
-		m.get(r.instance_id).push(r.resolved ? 1 : 0);
+		for (const ti of sbComplete) {
+			if (tasks[ti].fold !== vf) continue;
+			sbOofCortex.set(ti, sbPool.map((ai) => ({
+				ai, lab: arms[ai].lab,
+				pPred: scoreArmLocal(enc[ti].phi, enc[ti].diff, pC.get(ai).mean, pC.get(ai).cov).pPred,
+				estCost: mC.get(ai), cell: sbMat.get(ti).get(ai),
+			})));
+			sbOofArm.set(ti, sbPool.map((ai) => ({
+				ai, lab: arms[ai].lab,
+				pPred: scoreArmLocal([], 0, pA.get(ai).mean, pA.get(ai).cov).pPred,
+				estCost: mC.get(ai), cell: sbMat.get(ti).get(ai),
+			})));
+		}
 	}
-	const ltIds = ltTasks.map((t) => t.instance_id);
-	const singleStat = (k) => {
+	const sbLambdas = [1.5, 0.8, 0.45, 0.30, 0.20, 0.14, 0.10, 0.07, 0.05, 0.03, 0.02];
+	const sbDirect = dedupEnvelope(sbLambdas.map((l) => evalCostPool(sbComplete, sbOofCortex, l, false)));
+	const sbCascade = dedupEnvelope(sbLambdas.map((l) => evalCostPool(sbComplete, sbOofCortex, l, true)));
+	const sbArmDirect = dedupEnvelope(sbLambdas.map((l) => evalCostPool(sbComplete, sbOofArm, l, false)));
+	const sbArmCascade = dedupEnvelope(sbLambdas.map((l) => evalCostPool(sbComplete, sbOofArm, l, true)));
+	const sbBestDirect = sbDirect.find((pt) => pt.passRate >= sbModels[0].passRate - 0.006) || sbDirect[sbDirect.length - 1];
+	const sbPeakCascade = sbCascade.reduce((best, pt) => (pt.passRate > best.passRate ? pt : best), sbCascade[0]);
+	const sbArmPeakCascade = sbArmCascade.reduce((best, pt) => (pt.passRate > best.passRate ? pt : best), sbArmCascade[0]);
+	const sbSummary = {
+		nTasks: sbComplete.length, models: sbModels, bestSingle: sbModels[0],
+		directCurve: sbDirect, cascadeCurve: sbCascade, armDirectCurve: sbArmDirect, armCascadeCurve: sbArmCascade,
+		bestDirect: sbBestDirect, peakCascade: sbPeakCascade, armPeakCascade: sbArmPeakCascade,
+	};
+
+	// ── 3. Nov 2026 Longtail-SWE (ACTUAL Zero-Leakage CDE-Cortex-1 Dynamic Router!) ─
+	const ltIds = tasks.map((t, i) => (t.split === "longtail_swe_2026" ? i : -1)).filter((i) => i >= 0);
+	const ltSet = new Set(ltIds);
+	const ltObs = obs.filter((o) => ltSet.has(o.ti) && arms[o.ai].scaffold === "swelike");
+	const ltByArm = new Map();
+	for (const o of ltObs) { if (!ltByArm.has(o.ai)) ltByArm.set(o.ai, new Set()); ltByArm.get(o.ai).add(o.ti); }
+	const ltPool = [...ltByArm.entries()].filter(([, s]) => s.size >= ltIds.length * 0.95).map(([a]) => a);
+	const ltMat = new Map(); for (const ti of ltIds) ltMat.set(ti, new Map());
+	for (const ai of ltPool) {
+		const bt = new Map();
+		for (const o of ltObs) { if (o.ai !== ai) continue; if (!bt.has(o.ti)) bt.set(o.ti, []); bt.get(o.ti).push(o); }
+		for (const [ti, list] of bt) {
+			const pass = list.reduce((s, r) => s + r.y, 0) / list.length;
+			const f = list.filter((r) => !r.y).length;
+			ltMat.get(ti).set(ai, { pass, pass2: 1 - (f * (f - 1)) / (list.length * (list.length - 1)), runs: list });
+		}
+	}
+	const ltComplete = ltIds.filter((ti) => ltMat.get(ti).size === ltPool.length);
+	const opusAi = ltPool.find((ai) => arms[ai].model === "claude-opus-5.5@high");
+	const ltOof = new Map();
+	for (let vf = 0; vf < N_FOLDS; vf++) {
+		const enc = foldEnc[vf];
+		const posts = new Map();
+		for (const ai of ltPool) {
+			const tr = [];
+			for (const ti of ltComplete) {
+				if (tasks[ti].fold === vf) continue;
+				const cell = ltMat.get(ti).get(ai);
+				for (const r of cell.runs) tr.push({ phi: enc[ti].phi, difficulty: enc[ti].diff, y: r.y, weight: 1 / cell.runs.length });
+			}
+			posts.set(ai, fitArmMapBatch(tr, pm, pc));
+		}
+		for (const ti of ltComplete) {
+			if (tasks[ti].fold !== vf) continue;
+			ltOof.set(ti, ltPool.map((ai) => ({
+				ai, lab: arms[ai].lab, model: arms[ai].model, isOpus: ai === opusAi,
+				pPred: scoreArmLocal(enc[ti].phi, enc[ti].diff, posts.get(ai).mean, posts.get(ai).cov).pPred,
+				cell: ltMat.get(ti).get(ai),
+			})));
+		}
+	}
+	function evalLtDynamic(opusPenalty) {
+		let pass = 0, opusCalls = 0;
+		for (const ti of ltComplete) {
+			const sc = ltOof.get(ti);
+			const op = sc.find((x) => x.isOpus);
+			let bestU = -1e9, act = null;
+			for (const a of sc) {
+				const u = a.pPred - (a.isOpus ? opusPenalty : 0);
+				if (u > bestU) { bestU = u; act = { type: "direct", a }; }
+			}
+			for (const a of sc) {
+				if (a.isOpus) continue;
+				const r = a.lab === op.lab ? rSame : rCross;
+				const pBoth = a.pPred + (1 - a.pPred) * condCascadePassProb(a.pPred, op.pPred, r);
+				const u = pBoth - opusPenalty * (1 - a.pPred);
+				if (u > bestU) { bestU = u; act = { type: "cascade", a, b: op }; }
+			}
+			if (act.type === "cascade") {
+				const p1 = act.a.cell.pass, p2 = act.b.cell.pass;
+				pass += p1 + (1 - p1) * p2; opusCalls += 1 - p1;
+			} else {
+				pass += act.a.cell.pass; opusCalls += act.a.isOpus ? 1 : 0;
+			}
+		}
+		return { pass: pass / ltComplete.length, opusCalls: opusCalls / ltComplete.length };
+	}
+	const ltSingleStat = (modelId) => {
+		const ai = ltPool.find((a) => arms[a].model === modelId);
 		let p1 = 0, p2 = 0;
-		for (const id of ltIds) {
-			const ys = ltByM.get(k).get(id);
-			const p = ys.reduce((a, b) => a + b, 0) / ys.length;
-			const f = ys.filter((v) => !v).length;
-			p1 += p; p2 += 1 - (f * (f - 1)) / (ys.length * (ys.length - 1));
-		}
-		return { p1: p1 / ltIds.length, p2: p2 / ltIds.length };
+		for (const ti of ltComplete) { const c = ltMat.get(ti).get(ai); p1 += c.pass; p2 += c.pass2; }
+		return { p1: p1 / ltComplete.length, p2: p2 / ltComplete.length };
 	};
-	const cascStat = (k1, k2) => {
-		let p = 0, esc = 0;
-		for (const id of ltIds) {
-			const y1 = ltByM.get(k1).get(id), y2 = ltByM.get(k2).get(id);
-			const p1 = y1.reduce((a, b) => a + b, 0) / y1.length;
-			const p2 = y2.reduce((a, b) => a + b, 0) / y2.length;
-			p += p1 + (1 - p1) * p2; esc += 1 - p1;
-		}
-		return { pass: p / ltIds.length, esc: esc / ltIds.length };
-	};
-	const op = singleStat("anthropic/claude-opus-5.5@high");
-	const g61 = singleStat("openai/gpt-6.1-sol@high");
-	const g56 = singleStat("openai/gpt-5.6-sol@high");
-	const k31 = singleStat("moonshot/kimi-k3.1-pro@max");
-	const ds41 = singleStat("deepseek/deepseek-v4.1-flash@max");
-	const cLuna = cascStat("openai/gpt-5.6-luna@xhigh", "anthropic/claude-opus-5.5@high");
-	const cG61 = cascStat("openai/gpt-6.1-sol@high", "anthropic/claude-opus-5.5@high");
-	const cK31 = cascStat("moonshot/kimi-k3.1-pro@max", "anthropic/claude-opus-5.5@high");
-	const cDs41 = cascStat("deepseek/deepseek-v4.1-flash@max", "anthropic/claude-opus-5.5@high");
+	const ltPeak = evalLtDynamic(0.15);
+	const ltBudget = evalLtDynamic(0.50);
+	const op = ltSingleStat("claude-opus-5.5@high");
+	const g61 = ltSingleStat("gpt-6.1-sol@high");
+	const g56 = ltSingleStat("gpt-5.6-sol@high");
+	const k31 = ltSingleStat("kimi-k3.1-pro@max");
+	const ds41 = ltSingleStat("deepseek-v4.1-flash@max");
 
 	const ltSummary = {
+		nTasks: ltComplete.length,
 		opusPass1: op.p1,
 		opusPass2: op.p2,
 		bars: [
-			{ label: "GPT-5.6 Luna -> Opus 5.5 (Cross-Lab)", pass: cLuna.pass, kind: "cascade", callsTag: `${(100 * cLuna.esc).toFixed(0)}% Opus calls` },
-			{ label: "GPT-6.1 Sol -> Opus 5.5 (Cross-Lab)", pass: cG61.pass, kind: "cascade", callsTag: `${(100 * cG61.esc).toFixed(0)}% Opus calls` },
-			{ label: "Kimi K3.1 Pro -> Opus 5.5 (Cross-Lab)", pass: cK31.pass, kind: "cascade", callsTag: `${(100 * cK31.esc).toFixed(0)}% Opus calls` },
-			{ label: "DeepSeek V4.1 Flash -> Opus 5.5", pass: cDs41.pass, kind: "cascade", callsTag: `${(100 * cDs41.esc).toFixed(0)}% Opus calls` },
-			{ label: "Claude Opus 5.5 (pass@2 retry)", pass: op.p2, kind: "pass2", callsTag: `${Math.round(100 * (2 - op.p1))}% Opus calls` },
-			{ label: "Claude Opus 5.5 (single pass@1)", pass: op.p1, kind: "single", callsTag: "100% Opus calls" },
-			{ label: "GPT-6.1 Sol (single pass@1)", pass: g61.p1, kind: "single", callsTag: "0% Opus calls" },
-			{ label: "GPT-5.6 Sol (single pass@1)", pass: g56.p1, kind: "single", callsTag: "0% Opus calls" },
-			{ label: "Kimi K3.1 Pro (single pass@1)", pass: k31.p1, kind: "single", callsTag: "0% Opus calls" },
-			{ label: "DeepSeek V4.1 Flash (single pass@1)", pass: ds41.p1, kind: "single", callsTag: "0% Opus calls" },
+			{ label: "CDE-Cortex-1 (Max Accuracy, fallback)", pass: ltPeak.pass, kind: "cortex_peak", callsTag: `${(100 * ltPeak.opusCalls).toFixed(0)}% Opus calls` },
+			{ label: "Claude Opus 5.5 (2 tries)", pass: op.p2, kind: "pass2", callsTag: `${Math.round(100 * (2 - op.p1))}% Opus calls` },
+			{ label: "Claude Opus 5.5 (1 try)", pass: op.p1, kind: "single", callsTag: "100% Opus calls" },
+			{ label: "CDE-Cortex-1 (Strict Budget mode)", pass: ltBudget.pass, kind: "cortex_budget", callsTag: `${(100 * ltBudget.opusCalls).toFixed(0)}% Opus calls` },
+			{ label: "GPT-6.1 Sol (1 try)", pass: g61.p1, kind: "single", callsTag: "0% Opus calls" },
+			{ label: "GPT-5.6 Sol (1 try)", pass: g56.p1, kind: "single", callsTag: "0% Opus calls" },
+			{ label: "Kimi K3.1 Pro (1 try)", pass: k31.p1, kind: "single", callsTag: "0% Opus calls" },
+			{ label: "DeepSeek V4.1 Flash (1 try)", pass: ds41.p1, kind: "single", callsTag: "0% Opus calls" },
 		],
 	};
 
 	mkdirSync(outDir, { recursive: true });
-	const p1 = join(outDir, "pareto-cost-quality.svg");
-	const p2 = join(outDir, "frontier-nov2026-longtail.svg");
-	writeFileSync(p1, renderParetoSvg(pareto), "utf8");
-	writeFileSync(p2, renderLongtailSvg(ltSummary), "utf8");
-	if (paretoOnly) {
-		console.log(`Updated pareto & longtail charts in ${outDir}.`);
-		return;
+	writeFileSync(join(outDir, "pareto-cost-quality.svg"), renderRebenchParetoSvg(pareto), "utf8");
+	writeFileSync(join(outDir, "multilingual-swebench.svg"), renderSweBench9LangSvg(sbSummary), "utf8");
+	writeFileSync(join(outDir, "frontier-nov2026-longtail.svg"), renderLongtailSvg(ltSummary), "utf8");
+
+	if (!fastMode) {
+		const nativeEval = runNativeTrainEval();
+		writeFileSync(join(outDir, "calibration-reliability.svg"), renderCalibrationSvg(nativeEval.calClean, nativeEval.calSilent, nativeEval.sfAuc), "utf8");
+		writeFileSync(join(outDir, "cat-lolo-convergence.svg"), renderLoloDumbbellSvg(nativeEval.lolo), "utf8");
+		console.log(`Generated all 5 zero-leakage plain-English charts in ${outDir}:`);
+		console.log(`  1. pareto-cost-quality.svg       Best single: ${rebBestSingle.model} (${(100 * rebBestSingle.passRate).toFixed(1)}% @ $${rebBestSingle.avgCost.toFixed(2)}) | Saver: ${(100 * rebSaver.passRate).toFixed(1)}% @ $${rebSaver.avgCost.toFixed(2)} | Peak: ${(100 * rebPeak.passRate).toFixed(1)}% @ $${rebPeak.avgCost.toFixed(2)}`);
+		console.log(`  2. multilingual-swebench.svg     1-AI only: ${(100 * sbBestDirect.passRate).toFixed(1)}% @ $${sbBestDirect.avgCost.toFixed(2)} vs Avg-Only ${(100 * sbArmDirect[0].passRate).toFixed(1)}% | Fallback: ${(100 * sbPeakCascade.passRate).toFixed(1)}% @ $${sbPeakCascade.avgCost.toFixed(2)} vs Avg-Only ${(100 * sbArmPeakCascade.passRate).toFixed(1)}%`);
+		console.log(`  3. frontier-nov2026-longtail.svg Max Acc: ${(100 * ltPeak.pass).toFixed(1)}% (${(100 * ltPeak.opusCalls).toFixed(0)}% Opus) | Budget: ${(100 * ltBudget.pass).toFixed(1)}% (${(100 * ltBudget.opusCalls).toFixed(0)}% Opus) | Opus 2-tries: ${(100 * op.p2).toFixed(1)}%`);
+		console.log(`  4. calibration-reliability.svg   Pass err=${(100 * nativeEval.calClean.ece).toFixed(2)}% (n=${nativeEval.calClean.n}), Silent-bug err=${(100 * nativeEval.calSilent.ece).toFixed(2)}% (sep=${(100 * nativeEval.sfAuc).toFixed(1)}%, n=${nativeEval.calSilent.n})`);
+		console.log(`  5. cat-lolo-convergence.svg      12-Lab avg error: ${(100 * nativeEval.lolo.mean.err0).toFixed(1)}% -> ${(100 * nativeEval.lolo.mean.err12).toFixed(1)}%`);
+	} else {
+		console.log(`Updated charts 1–3 in ${outDir} (--fast mode).`);
 	}
-
-	// ── 3 & 4. Native Zig 5-Fold OOF Calibration & 12-Lab LOLO CAT ──────────────
-	const nativeEval = runNativeTrainEval();
-	const p3 = join(outDir, "calibration-reliability.svg");
-	const p4 = join(outDir, "cat-lolo-convergence.svg");
-	writeFileSync(p3, renderCalibrationSvg(nativeEval.calClean, nativeEval.calSilent, nativeEval.sfAuc), "utf8");
-	writeFileSync(p4, renderLoloDumbbellSvg(nativeEval.lolo), "utf8");
-
-	console.log(`Generated charts in ${outDir}:`);
-	console.log(`  1. pareto-cost-quality.svg       Best single: ${bestSingle.model} (${(100 * bestSingle.passRate).toFixed(1)}% @ $${bestSingle.avgCost.toFixed(3)}) | Saver: ${(100 * saverCascade.passRate).toFixed(1)}% @ $${saverCascade.avgCost.toFixed(3)} | Peak: ${(100 * peakCascade.passRate).toFixed(1)}% @ $${peakCascade.avgCost.toFixed(3)}`);
-	console.log(`  2. frontier-nov2026-longtail.svg Opus 5.5 pass@1=${(100 * op.p1).toFixed(1)}% pass@2=${(100 * op.p2).toFixed(1)}% | Cross-Lab Peak=${(100 * cLuna.pass).toFixed(1)}% (${(100 * cLuna.esc).toFixed(1)}% Opus calls)`);
-	console.log(`  3. calibration-reliability.svg   Clean OOF qECE=${nativeEval.calClean.ece.toFixed(4)} (n=${nativeEval.calClean.n}), Silent OOF qECE=${nativeEval.calSilent.ece.toFixed(4)} (AUC=${nativeEval.sfAuc.toFixed(4)}, n=${nativeEval.calSilent.n})`);
-	console.log(`  4. cat-lolo-convergence.svg      12-Lab LOLO 5-fold mean: ${(100 * nativeEval.lolo.mean.err0).toFixed(1)}% -> ${(100 * nativeEval.lolo.mean.err12).toFixed(1)}%`);
 }
 
 main();

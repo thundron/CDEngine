@@ -62,8 +62,10 @@ pub fn scoreArm(
     };
 }
 
-/// Exact D-optimal expected Fisher information gain via the rank-1 determinant lemma:
-///   log det(Sigma^{-1} + w * phi1 * phi1^T) - log det(Sigma^{-1}) = log(1 + w * phi1^T Sigma phi1)
+/// Alpha-focused Bayesian variance reduction (expected drop in Var(alpha)) via Sherman-Morrison:
+///   Delta Var(alpha) = w * (Sigma * phi1)_0^2 / (1 + w * phi1^T Sigma phi1)
+/// Unlike D-optimal log(1 + w * sigma^2), the denominator automatically rejects high-leverage
+/// outlier tasks (huge ||phi||) and favors representative tasks near the 50% uncertainty boundary.
 pub fn catFisherGain(
     phi: []const f64,
     difficulty: f64,
@@ -71,8 +73,14 @@ pub fn catFisherGain(
     cov_upper: []const f64,
 ) math.MathError!f64 {
     const s = try scoreArm(phi, difficulty, mean, cov_upper, 0.0, 0.0);
+    const d1 = phi.len + 1;
+    var phi1_buf: [math.MAX_DIM1]f64 = undefined;
+    const phi1 = try buildPhi1(phi, &phi1_buf);
+    var s_phi: [math.MAX_DIM1]f64 = undefined;
+    try math.symMatVec(d1, cov_upper, phi1, s_phi[0..d1]);
     const w = s.p_pred * (1.0 - s.p_pred);
-    const gain = @log(1.0 + w * s.sigma * s.sigma);
+    const denom = 1.0 + w * s.sigma * s.sigma;
+    const gain = (w * s_phi[0] * s_phi[0]) / @max(1e-12, denom);
     return if (std.math.isFinite(gain)) gain else 0.0;
 }
 

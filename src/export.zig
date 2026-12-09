@@ -27,8 +27,8 @@ const N_FAMILIES: usize = 8;
 
 const PRIOR_ALPHA_VAR: f64 = 1.50;
 const PRIOR_AXIS_VARS = [D]f64{
-    0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
-    0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.02, 0.02,
+    0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
+    0.12,  0.12,  0.12,  0.12,  0.12,  0.12,  0.004, 0.004,
 };
 const SILENT_ALPHA_VAR: f64 = 0.85;
 const SILENT_AXIS_VAR: f64 = 0.03;
@@ -435,7 +435,7 @@ fn fitArmMapDim(
     }
     mean_out.* = theta;
     try math.choleskyInvert(dim1, &hess, cov_out);
-    try math.sanitizeCovariance(dim1, cov_out, 0.02, 4.0);
+    try math.sanitizeCovariance(dim1, cov_out, 0.001, 4.0);
     return count_int;
 }
 
@@ -916,7 +916,7 @@ pub fn main(init: std.process.Init) !void {
 
     // 6b. Fit real 3-class silent-flaw head (sf_bias, sf_w_axis) on explicit honest_fail vs silent_flaw rows!
     var sf_bias: f64 = 0.0;
-    const sf_kappa_verifier: f64 = 2.40;
+    const sf_kappa_verifier: f64 = 3.00;
     var sf_w_axis: [D_SILENT]f64 = @splat(0.0);
     {
         const sf_arm_a = try arena.alloc(f64, arms.len);

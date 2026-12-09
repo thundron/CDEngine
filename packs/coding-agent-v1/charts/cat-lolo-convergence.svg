@@ -1,146 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="572" viewBox="0 0 900 572" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="578" viewBox="0 0 920 578" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
 <defs>
   <marker id="arrowBlue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/></marker>
 </defs>
-<rect width="900" height="572" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Adding New LLMs Without Retraining: 12-Probe Live Profiling Across 12 Labs (-45% Error)</text>
-<text x="28" y="55" font-size="12.2" fill="#475569">5-fold Leave-One-Lab-Out test across 111 models (2025–Dec 2026): each lab is hidden during router training, then profiled in 12 probes</text>
+<rect width="920" height="578" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="28" y="34" font-size="18.8" font-weight="800" fill="#0f172a">Adding a Brand-New AI Lab Without Retraining: -52% Error in 12 Tests</text>
+<text x="28" y="55" font-size="12.2" fill="#475569">Hidden-lab test across 111 models from 12 AI labs: each lab is completely removed from CDE-Cortex-1 training, then profiled live</text>
 <circle cx="34" cy="78" r="5" fill="#94a3b8"/>
-<text x="45" y="82" font-size="11.2" fill="#475569">Before profiling (K = 0): blind neutral prior (24.3% MAE)</text>
-<circle cx="400" cy="78" r="5.5" fill="#2563eb"/>
-<text x="412" y="82" font-size="11.2" font-weight="700" fill="#1d4ed8">After 12 probes (K = 12): profiled live (13.4% MAE; 11/12 labs improve)</text>
-<line x1="222.0" y1="96" x2="222.0" y2="500" stroke="#eef2f6"/>
-<text x="222.0" y="518" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
-<line x1="283.3" y1="96" x2="283.3" y2="500" stroke="#eef2f6"/>
-<text x="283.3" y="518" text-anchor="middle" font-size="11" fill="#64748b">5%</text>
-<line x1="344.6" y1="96" x2="344.6" y2="500" stroke="#eef2f6"/>
-<text x="344.6" y="518" text-anchor="middle" font-size="11" fill="#64748b">10%</text>
-<line x1="405.9" y1="96" x2="405.9" y2="500" stroke="#eef2f6"/>
-<text x="405.9" y="518" text-anchor="middle" font-size="11" fill="#64748b">15%</text>
-<line x1="467.2" y1="96" x2="467.2" y2="500" stroke="#eef2f6"/>
-<text x="467.2" y="518" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
-<line x1="528.5" y1="96" x2="528.5" y2="500" stroke="#eef2f6"/>
-<text x="528.5" y="518" text-anchor="middle" font-size="11" fill="#64748b">25%</text>
-<line x1="589.8" y1="96" x2="589.8" y2="500" stroke="#eef2f6"/>
-<text x="589.8" y="518" text-anchor="middle" font-size="11" fill="#64748b">30%</text>
-<line x1="651.1" y1="96" x2="651.1" y2="500" stroke="#eef2f6"/>
-<text x="651.1" y="518" text-anchor="middle" font-size="11" fill="#64748b">35%</text>
-<line x1="712.4" y1="96" x2="712.4" y2="500" stroke="#eef2f6"/>
-<text x="712.4" y="518" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
-<line x1="773.7" y1="96" x2="773.7" y2="500" stroke="#eef2f6"/>
-<text x="773.7" y="518" text-anchor="middle" font-size="11" fill="#64748b">45%</text>
-<text x="176" y="123.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">ByteDance (3 models)</text>
-<line x1="728.3" y1="119.0" x2="462.0" y2="119.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="733.3" cy="119.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="455.0" cy="119.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="742.3" y="123.0" font-size="10.2" fill="#64748b">41.7%</text>
-<text x="446.0" y="123.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">19.0%</text>
-<rect x="798" y="109.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="123.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-22.7 pts</text>
-<rect x="222" y="136.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="153.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Meta (1 model)</text>
-<line x1="722.1" y1="149.0" x2="488.9" y2="149.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="727.1" cy="149.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="481.9" cy="149.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="736.1" y="153.0" font-size="10.2" fill="#64748b">41.2%</text>
-<text x="472.9" y="153.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">21.2%</text>
-<rect x="798" y="139.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="153.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-20.0 pts</text>
-<text x="176" y="183.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Google (9 models)</text>
-<line x1="529.7" y1="179.0" x2="404.3" y2="179.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="534.7" cy="179.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="397.3" cy="179.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="543.7" y="183.0" font-size="10.2" fill="#64748b">25.5%</text>
-<text x="388.3" y="183.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">14.3%</text>
-<rect x="798" y="169.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="183.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-11.2 pts</text>
-<rect x="222" y="196.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="213.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">xAI (Grok) (2 models)</text>
-<line x1="527.2" y1="209.0" x2="335.7" y2="209.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="532.2" cy="209.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="328.7" cy="209.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="541.2" y="213.0" font-size="10.2" fill="#64748b">25.3%</text>
-<text x="319.7" y="213.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">8.7%</text>
-<rect x="798" y="199.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="213.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-16.6 pts</text>
-<text x="176" y="243.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">DeepSeek (12 models)</text>
-<line x1="516.2" y1="239.0" x2="372.5" y2="239.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="521.2" cy="239.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="365.5" cy="239.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="530.2" y="243.0" font-size="10.2" fill="#64748b">24.4%</text>
-<text x="356.5" y="243.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">11.7%</text>
-<rect x="798" y="229.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="243.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-12.7 pts</text>
-<rect x="222" y="256.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="273.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">OpenAI (24 models)</text>
-<line x1="512.5" y1="269.0" x2="395.7" y2="269.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="517.5" cy="269.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="388.7" cy="269.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="526.5" y="273.0" font-size="10.2" fill="#64748b">24.1%</text>
-<text x="379.7" y="273.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">13.6%</text>
-<rect x="798" y="259.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="273.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-10.5 pts</text>
-<text x="176" y="303.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Moonshot (7 models)</text>
-<line x1="502.7" y1="299.0" x2="410.5" y2="299.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="507.7" cy="299.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="403.5" cy="299.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="516.7" y="303.0" font-size="10.2" fill="#64748b">23.3%</text>
-<text x="394.5" y="303.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">14.8%</text>
-<rect x="798" y="289.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="303.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-8.5 pts</text>
-<rect x="222" y="316.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="333.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Anthropic (27 models)</text>
-<line x1="501.5" y1="329.0" x2="390.8" y2="329.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="506.5" cy="329.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="383.8" cy="329.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="515.5" y="333.0" font-size="10.2" fill="#64748b">23.2%</text>
-<text x="374.8" y="333.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">13.2%</text>
-<rect x="798" y="319.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="333.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-10.0 pts</text>
-<text x="176" y="363.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Qwen (9 models)</text>
-<line x1="481.8" y1="359.0" x2="381.0" y2="359.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="486.8" cy="359.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="374.0" cy="359.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="495.8" y="363.0" font-size="10.2" fill="#64748b">21.6%</text>
-<text x="365.0" y="363.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">12.4%</text>
-<rect x="798" y="349.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="363.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-9.2 pts</text>
-<rect x="222" y="376.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="393.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Zhipu (10 models)</text>
-<line x1="430.3" y1="389.0" x2="366.3" y2="389.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="435.3" cy="389.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="359.3" cy="389.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="444.3" y="393.0" font-size="10.2" fill="#64748b">17.4%</text>
-<text x="350.3" y="393.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">11.2%</text>
-<rect x="798" y="379.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="393.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-6.2 pts</text>
-<text x="176" y="423.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">MiniMax (5 models)</text>
-<line x1="429.1" y1="419.0" x2="388.4" y2="419.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
-<circle cx="434.1" cy="419.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="381.4" cy="419.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="443.1" y="423.0" font-size="10.2" fill="#64748b">17.3%</text>
-<text x="372.4" y="423.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">13.0%</text>
-<rect x="798" y="409.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="423.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-4.3 pts</text>
-<rect x="222" y="436.0" width="564" height="26" fill="#f8fafc"/>
-<text x="176" y="453.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Xiaomi (2 models)</text>
-<line x1="305.4" y1="449.0" x2="318.9" y2="449.0" stroke="#94a3b8" stroke-width="2"/>
-<circle cx="305.4" cy="449.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="318.9" cy="449.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
-<text x="296.4" y="453.0" text-anchor="end" font-size="10.2" fill="#64748b">6.8%</text>
-<text x="327.9" y="453.0" font-size="10.8" font-weight="700" fill="#1d4ed8">7.9%</text>
-<rect x="798" y="439.0" width="78" height="20" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-<text x="837" y="453.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#64748b">+1.1 pts*</text>
-<line x1="222" y1="471.4" x2="786" y2="471.4" stroke="#cbd5e1" stroke-width="1.2"/>
-<rect x="24" y="474.0" width="852" height="26" rx="6" fill="#eff6ff"/>
-<text x="176" y="491.0" text-anchor="end" font-size="12" font-weight="800" fill="#1e3a8a">12-Lab Mean (111 models)</text>
-<line x1="514.9" y1="487.0" x2="393.3" y2="487.0" stroke="#1d4ed8" stroke-width="3.2" marker-end="url(#arrowBlue)"/>
-<circle cx="519.9" cy="487.0" r="5.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
-<circle cx="386.3" cy="487.0" r="6.2" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.4"/>
-<text x="528.9" y="491.0" font-size="10.2" fill="#64748b">24.3%</text>
-<text x="377.3" y="491.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1e3a8a">13.4%</text>
-<rect x="798" y="477.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="837" y="491.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-10.9 pts</text>
-<text x="504.0" y="554" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Router's Pass-Rate Forecast Error on Held-Out Lab's Models (5-fold MAE %, lower is better)</text>
-<text x="28" y="568" font-size="9.6" fill="#64748b">*Xiaomi true pass rate is 46.5% (almost identical to the 50% blind prior), so K = 12 sits at the 12-trial Bernoulli sampling floor.</text>
+<text x="45" y="82" font-size="11.2" fill="#475569">Before any tests (blind 50% starting guess): 24.3% avg error</text>
+<circle cx="436" cy="78" r="5.5" fill="#2563eb"/>
+<text x="448" y="82" font-size="11.2" font-weight="700" fill="#1d4ed8">After 12 spread-out test tasks: 11.7% avg error (11/12 labs improve)</text>
+<line x1="232.0" y1="96" x2="232.0" y2="500" stroke="#eef2f6"/>
+<text x="232.0" y="518" text-anchor="middle" font-size="11" fill="#64748b">0%</text>
+<line x1="294.4" y1="96" x2="294.4" y2="500" stroke="#eef2f6"/>
+<text x="294.4" y="518" text-anchor="middle" font-size="11" fill="#64748b">5%</text>
+<line x1="356.8" y1="96" x2="356.8" y2="500" stroke="#eef2f6"/>
+<text x="356.8" y="518" text-anchor="middle" font-size="11" fill="#64748b">10%</text>
+<line x1="419.2" y1="96" x2="419.2" y2="500" stroke="#eef2f6"/>
+<text x="419.2" y="518" text-anchor="middle" font-size="11" fill="#64748b">15%</text>
+<line x1="481.6" y1="96" x2="481.6" y2="500" stroke="#eef2f6"/>
+<text x="481.6" y="518" text-anchor="middle" font-size="11" fill="#64748b">20%</text>
+<line x1="544.0" y1="96" x2="544.0" y2="500" stroke="#eef2f6"/>
+<text x="544.0" y="518" text-anchor="middle" font-size="11" fill="#64748b">25%</text>
+<line x1="606.3" y1="96" x2="606.3" y2="500" stroke="#eef2f6"/>
+<text x="606.3" y="518" text-anchor="middle" font-size="11" fill="#64748b">30%</text>
+<line x1="668.7" y1="96" x2="668.7" y2="500" stroke="#eef2f6"/>
+<text x="668.7" y="518" text-anchor="middle" font-size="11" fill="#64748b">35%</text>
+<line x1="731.1" y1="96" x2="731.1" y2="500" stroke="#eef2f6"/>
+<text x="731.1" y="518" text-anchor="middle" font-size="11" fill="#64748b">40%</text>
+<line x1="793.5" y1="96" x2="793.5" y2="500" stroke="#eef2f6"/>
+<text x="793.5" y="518" text-anchor="middle" font-size="11" fill="#64748b">45%</text>
+<text x="186" y="123.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">ByteDance (3 models)</text>
+<line x1="747.3" y1="119.0" x2="387.5" y2="119.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="752.3" cy="119.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="380.5" cy="119.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="761.3" y="123.0" font-size="10.2" fill="#64748b">41.7%</text>
+<text x="371.5" y="123.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">11.9%</text>
+<rect x="818" y="109.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="123.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-29.8 pts</text>
+<rect x="232" y="136.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="153.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Meta (1 model)</text>
+<line x1="741.1" y1="149.0" x2="375.0" y2="149.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="746.1" cy="149.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="368.0" cy="149.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="755.1" y="153.0" font-size="10.2" fill="#64748b">41.2%</text>
+<text x="359.0" y="153.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">10.9%</text>
+<rect x="818" y="139.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="153.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-30.3 pts</text>
+<text x="186" y="183.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Google (9 models)</text>
+<line x1="545.2" y1="179.0" x2="392.5" y2="179.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="550.2" cy="179.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="385.5" cy="179.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="559.2" y="183.0" font-size="10.2" fill="#64748b">25.5%</text>
+<text x="376.5" y="183.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">12.3%</text>
+<rect x="818" y="169.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="183.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-13.2 pts</text>
+<rect x="232" y="196.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="213.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">xAI (Grok) (2 models)</text>
+<line x1="542.7" y1="209.0" x2="345.1" y2="209.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="547.7" cy="209.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="338.1" cy="209.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="556.7" y="213.0" font-size="10.2" fill="#64748b">25.3%</text>
+<text x="329.1" y="213.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">8.5%</text>
+<rect x="818" y="199.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="213.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-16.8 pts</text>
+<text x="186" y="243.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">DeepSeek (12 models)</text>
+<line x1="531.5" y1="239.0" x2="380.0" y2="239.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="536.5" cy="239.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="373.0" cy="239.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="545.5" y="243.0" font-size="10.2" fill="#64748b">24.4%</text>
+<text x="364.0" y="243.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">11.3%</text>
+<rect x="818" y="229.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="243.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-13.1 pts</text>
+<rect x="232" y="256.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="273.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">OpenAI (24 models)</text>
+<line x1="527.7" y1="269.0" x2="410.0" y2="269.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="532.7" cy="269.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="403.0" cy="269.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="541.7" y="273.0" font-size="10.2" fill="#64748b">24.1%</text>
+<text x="394.0" y="273.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">13.7%</text>
+<rect x="818" y="259.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="273.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-10.4 pts</text>
+<text x="186" y="303.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Moonshot (7 models)</text>
+<line x1="517.7" y1="299.0" x2="388.7" y2="299.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="522.7" cy="299.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="381.7" cy="299.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="531.7" y="303.0" font-size="10.2" fill="#64748b">23.3%</text>
+<text x="372.7" y="303.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">12.0%</text>
+<rect x="818" y="289.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="303.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-11.3 pts</text>
+<rect x="232" y="316.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="333.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Anthropic (27 models)</text>
+<line x1="516.5" y1="329.0" x2="396.2" y2="329.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="521.5" cy="329.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="389.2" cy="329.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="530.5" y="333.0" font-size="10.2" fill="#64748b">23.2%</text>
+<text x="380.2" y="333.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">12.6%</text>
+<rect x="818" y="319.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="333.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-10.6 pts</text>
+<text x="186" y="363.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Qwen (9 models)</text>
+<line x1="496.5" y1="359.0" x2="366.3" y2="359.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="501.5" cy="359.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="359.3" cy="359.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="510.5" y="363.0" font-size="10.2" fill="#64748b">21.6%</text>
+<text x="350.3" y="363.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">10.2%</text>
+<rect x="818" y="349.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="363.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-11.4 pts</text>
+<rect x="232" y="376.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="393.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Zhipu (10 models)</text>
+<line x1="444.1" y1="389.0" x2="386.2" y2="389.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="449.1" cy="389.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="379.2" cy="389.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="458.1" y="393.0" font-size="10.2" fill="#64748b">17.4%</text>
+<text x="370.2" y="393.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">11.8%</text>
+<rect x="818" y="379.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="393.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-5.6 pts</text>
+<text x="186" y="423.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">MiniMax (5 models)</text>
+<line x1="442.9" y1="419.0" x2="367.5" y2="419.0" stroke="#3b82f6" stroke-width="2.3" marker-end="url(#arrowBlue)"/>
+<circle cx="447.9" cy="419.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="360.5" cy="419.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="456.9" y="423.0" font-size="10.2" fill="#64748b">17.3%</text>
+<text x="351.5" y="423.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1d4ed8">10.3%</text>
+<rect x="818" y="409.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="423.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-7.0 pts</text>
+<rect x="232" y="436.0" width="574" height="26" fill="#f8fafc"/>
+<text x="186" y="453.0" text-anchor="end" font-size="11.2" font-weight="600" fill="#0f172a">Xiaomi (2 models)</text>
+<line x1="316.9" y1="449.0" x2="416.7" y2="449.0" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="316.9" cy="449.0" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="416.7" cy="449.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/>
+<text x="307.9" y="453.0" text-anchor="end" font-size="10.2" fill="#64748b">6.8%</text>
+<text x="425.7" y="453.0" font-size="10.8" font-weight="700" fill="#1d4ed8">14.8%</text>
+<rect x="818" y="439.0" width="78" height="20" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="857" y="453.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#64748b">+8.0 pts*</text>
+<line x1="232" y1="471.4" x2="806" y2="471.4" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="24" y="474.0" width="872" height="26" rx="6" fill="#eff6ff"/>
+<text x="186" y="491.0" text-anchor="end" font-size="12" font-weight="800" fill="#1e3a8a">12-Lab Average (111 models)</text>
+<line x1="530.2" y1="487.0" x2="385.0" y2="487.0" stroke="#1d4ed8" stroke-width="3.2" marker-end="url(#arrowBlue)"/>
+<circle cx="535.2" cy="487.0" r="5.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1.3"/>
+<circle cx="378.0" cy="487.0" r="6.2" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.4"/>
+<text x="544.2" y="491.0" font-size="10.2" fill="#64748b">24.3%</text>
+<text x="369.0" y="491.0" text-anchor="end" font-size="10.8" font-weight="700" fill="#1e3a8a">11.7%</text>
+<rect x="818" y="477.0" width="78" height="20" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+<text x="857" y="491.0" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">-12.6 pts</text>
+<text x="519.0" y="552" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Average Error Predicting the Hidden Lab's Solve Rate on Unseen Repos (%, lower is better)</text>
+<text x="28" y="570" font-size="9.6" fill="#64748b">*Xiaomi's true solve rate is 46.5% (almost identical to the 50% blind guess), so 12 yes/no test tasks sit near the natural ~11% coin-flip sampling floor.</text>
 </svg>

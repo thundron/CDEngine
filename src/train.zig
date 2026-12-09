@@ -29,8 +29,8 @@ const N_FOLDS: usize = 5;
 
 const PRIOR_ALPHA_VAR: f64 = 1.50;
 const PRIOR_AXIS_VARS = [D]f64{
-    0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
-    0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.02, 0.02,
+    0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
+    0.12,  0.12,  0.12,  0.12,  0.12,  0.12,  0.004, 0.004,
 };
 const SILENT_ALPHA_VAR: f64 = 0.85;
 const SILENT_AXIS_VAR: f64 = 0.03;
@@ -407,7 +407,7 @@ fn fitArmMapDim(
     }
     mean_out.* = theta;
     try math.choleskyInvert(dim1, &hess, cov_out);
-    try math.sanitizeCovariance(dim1, cov_out, 0.02, 4.0);
+    try math.sanitizeCovariance(dim1, cov_out, 0.001, 4.0);
 }
 
 fn trainR3Encoder(
@@ -932,18 +932,39 @@ fn runAdaptiveCat16(
     defer allocator.free(used);
     @memset(used, false);
 
+    // Representative difficulty-stratified probing: spread probes evenly across
+    // the candidate pool's empirical difficulty quantiles while staying near the
+    // pool's feature centroid (avoids high-leverage outlier bias of raw D-optimal CAT).
+    var phi_bar: [D]f64 = @splat(0.0);
+    const sorted_b = try allocator.alloc(f64, cand.len);
+    defer allocator.free(sorted_b);
+    for (cand, 0..) |c, ci| {
+        sorted_b[ci] = task_diffs[c.task_idx];
+        for (0..D) |j| phi_bar[j] += task_phis[c.task_idx][j];
+    }
+    const cf: f64 = @floatFromInt(cand.len);
+    for (0..D) |j| phi_bar[j] /= cf;
+    std.mem.sort(f64, sorted_b, {}, std.sort.asc(f64));
+
     var sel_phis: [irt.MAX_CALIBRATION_OBS * D]f64 = undefined;
     var sel_diffs: [irt.MAX_CALIBRATION_OBS]f64 = undefined;
     var sel_ys: [irt.MAX_CALIBRATION_OBS]f64 = undefined;
 
     for (0..k_cap) |step| {
+        const q_idx = @min(cand.len - 1, ((2 * step + 1) * cand.len) / (2 * k_cap));
+        const target_b = sorted_b[q_idx];
         var best_idx: usize = 0;
-        var best_gain: f64 = -1.0;
+        var best_score: f64 = -std.math.inf(f64);
         for (cand, 0..) |c, ci| {
             if (used[ci]) continue;
-            const g = try irt.catFisherGain(&task_phis[c.task_idx], task_diffs[c.task_idx], mean_out, cov_out);
-            if (g > best_gain) {
-                best_gain = g;
+            var dphi2: f64 = 0.0;
+            for (0..D) |j| {
+                const df = task_phis[c.task_idx][j] - phi_bar[j];
+                dphi2 += df * df;
+            }
+            const score = -@abs(task_diffs[c.task_idx] - target_b) - 0.05 * @sqrt(dphi2);
+            if (score > best_score) {
+                best_score = score;
                 best_idx = ci;
             }
         }
@@ -952,21 +973,20 @@ fn runAdaptiveCat16(
         @memcpy(sel_phis[step * D .. (step + 1) * D], &task_phis[chosen.task_idx]);
         sel_diffs[step] = task_diffs[chosen.task_idx];
         sel_ys[step] = chosen.y0;
-
-        const n_so_far = step + 1;
-        try irt.fitArmMapLaplace(
-            sel_phis[0 .. n_so_far * D],
-            sel_diffs[0..n_so_far],
-            sel_ys[0..n_so_far],
-            D,
-            &prior_m,
-            &prior_c,
-            mean_out,
-            cov_out,
-            0.02,
-            4.0,
-        );
     }
+
+    try irt.fitArmMapLaplace(
+        sel_phis[0 .. k_cap * D],
+        sel_diffs[0..k_cap],
+        sel_ys[0..k_cap],
+        D,
+        &prior_m,
+        &prior_c,
+        mean_out,
+        cov_out,
+        0.001,
+        4.0,
+    );
 }
 
 fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, suite: LoadedSuite, arm_only: bool, dump_cal: bool) !void {
