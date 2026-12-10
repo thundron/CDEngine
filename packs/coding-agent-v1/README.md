@@ -1,5 +1,5 @@
 ---
-license: mit
+license: apache-2.0
 library_name: cdengine
 pipeline_tag: text-classification
 datasets:
@@ -77,7 +77,7 @@ Exact sizes of the files in this pack:
 | `config.json` | `29,077 bytes` | Pack schema, load-time-verified SHA-256 `contentHashes`, 16 axis names, 76 calibrated model/effort arms across 15 providers, unified policy defaults (`lambdaCost=0.10`, `lambdaTimePerMin=0.0`, `r=0.72/0.66`, `failCostMult=1.20`), and reference prices dated `2026-12-10` (exact SWE-rebench medians `96,986 / 1,215,488 / 14,107`, catalog mean `$0.73`/task) |
 | `router-encoder.json` / `router-arms.json` | `50,567` / `126,569 bytes` | Portable JSON twin for JS/WASM/browser runtimes (`encoderId` = `coding-agent-v1-public-2026-r3.5`) |
 | `reference_loader.py` | `42,252 bytes` | Pure Python standard-library loader with load-time SHA-256 verification (`verify_hashes=True`), built-in word-boundary 32-feature extractor, silent-flaw scoring, CAT Fisher gain, online Laplace update, strict length/range input validation, and unified `route()` |
-| `LICENSE` | `1,065 bytes` | MIT |
+| `LICENSE` | `11,377 bytes` | Apache-2.0 (`Axeleron Tech di Lorenzo Alberto Maria Ambrosi`) |
 
 The WASM core, JSON twin, and `model.safetensors` agree to a maximum absolute difference below `1e-12` across pass scoring, silent-flaw scoring, CAT Fisher gain, and online Laplace updates; `tests/test-all.mjs` verifies parity on short briefs, 60 KB briefs, `"x"*60000` / `"ab"*30000` padding, and invalid-input guards.
 
@@ -387,4 +387,4 @@ with safe_open(f"{pack_dir}/model.safetensors", framework="numpy") as f:
 
 ## License
 
-MIT (`LICENSE`, `1,065 bytes`).
+Apache-2.0 (`LICENSE`, `11,377 bytes`). Copyright 2026 Axeleron Tech di Lorenzo Alberto Maria Ambrosi.

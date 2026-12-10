@@ -18,7 +18,7 @@ Domain knowledge lives inside swappable **Packs** under `packs/`:
 
 | Pack | Status | Scope |
 | --- | --- | --- |
-| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **Shipped** ([`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)) | Multi-language coding subagents & frontier AI routing (`r3.5`, trained 100% on 6 public benchmarks through Dec 2026; 76 calibrated model/effort arms across 15 providers; includes `model.safetensors` (`179,682 bytes`), `config.json` with load-time-verified SHA-256 `contentHashes`, `router-core.wasm` (`11,207 bytes`), JSON artifacts, MIT `LICENSE`, and pure-Python loader). |
+| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **Shipped** ([`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)) | Multi-language coding subagents & frontier AI routing (`r3.5`, trained 100% on 6 public benchmarks through Dec 2026; 76 calibrated model/effort arms across 15 providers; includes `model.safetensors` (`179,682 bytes`), `config.json` with load-time-verified SHA-256 `contentHashes`, `router-core.wasm` (`11,207 bytes`), JSON artifacts, Apache-2.0 `LICENSE`, and pure-Python loader). |
 | `personal-assistant-v1` | Planned | Email, calendar, web shopping, research — reversibility-weighted action routing & confirmation gating. |
 | `markets-analysis-v1` | Planned | Analytical synthesis & tool verification with calibrated uncertainty. |
 | `physical-ops-v1` | Planned | Smart-home / actuator dispatch with strict irreversibility & human-in-the-loop vetoes. |
@@ -105,4 +105,4 @@ All committed and published pack weights are trained **100% exclusively on the 6
 
 ## License
 
-MIT
+Apache-2.0 ([`LICENSE`](LICENSE)) — Copyright 2026 Axeleron Tech di Lorenzo Alberto Maria Ambrosi.
