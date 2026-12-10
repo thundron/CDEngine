@@ -2,7 +2,7 @@
 
 A **tiny (`11.2 KB` WebAssembly + `180 KB` `.safetensors`)**, open-world Bayesian decision & calibration engine that **decides which external AI models or tools to call** under calibrated uncertainty — it does not generate code or answers itself.
 
-- **Pre-trained Coding Pack on Hugging Face:** [`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1) (`coding-agent-v1`, `r3.4`)
+- **Pre-trained Coding Pack on Hugging Face:** [`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1) (`coding-agent-v1`, `r3.5`)
 
 Unlike closed-world classifiers locked to a fixed list of models seen during training, CDEngine separates **task difficulty & requirements** from **each model's measured capability** and treats uncertainty, silent wrong answers, and brand-new AI labs as first-class math:
 
@@ -18,7 +18,7 @@ Domain knowledge lives inside swappable **Packs** under `packs/`:
 
 | Pack | Status | Scope |
 | --- | --- | --- |
-| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **Shipped** ([`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)) | Multi-language coding subagents & frontier AI routing (`r3.4`, trained 100% on 6 public benchmarks through Dec 2026; 76 calibrated model/effort arms across 15 providers; includes `model.safetensors` (`179,682 bytes`), `config.json` with SHA-256 `contentHashes`, `router-core.wasm` (`11,207 bytes`), JSON artifacts, MIT `LICENSE`, and pure-Python loader). |
+| [`packs/coding-agent-v1/`](packs/coding-agent-v1/) | **Shipped** ([`thundron/cde-cortex-1`](https://huggingface.co/thundron/cde-cortex-1)) | Multi-language coding subagents & frontier AI routing (`r3.5`, trained 100% on 6 public benchmarks through Dec 2026; 76 calibrated model/effort arms across 15 providers; includes `model.safetensors` (`179,682 bytes`), `config.json` with load-time-verified SHA-256 `contentHashes`, `router-core.wasm` (`11,207 bytes`), JSON artifacts, MIT `LICENSE`, and pure-Python loader). |
 | `personal-assistant-v1` | Planned | Email, calendar, web shopping, research — reversibility-weighted action routing & confirmation gating. |
 | `markets-analysis-v1` | Planned | Analytical synthesis & tool verification with calibrated uncertainty. |
 | `physical-ops-v1` | Planned | Smart-home / actuator dispatch with strict irreversibility & human-in-the-loop vetoes. |
@@ -53,18 +53,18 @@ node train/generate-charts.mjs
 node train/eval-baselines.mjs   # full baselines, held-out splits, 95% CIs, verifier sensitivity
 ```
 
-## Benchmark Results (`CDE-Cortex-1 r3.4`), Stated Plainly
+## Benchmark Results (`CDE-Cortex-1 r3.5`), Stated Plainly
 
 Evaluated strictly on **unseen repositories** (both the task encoder and every model profile are retrained on other repositories for every test fold) across **58,040 public benchmark runs** spanning 6 public suites through Dec 2026.
 
 **What the results show, in plain English:**
 
 - **Cross-lab cascading does most of the work against single models.** Trying a cheap AI first and falling back to a stronger AI from another lab (when tests show the first try failed) beats any single model on cost across all 8 evaluations and on accuracy across 5 of 8. A plain **fixed cascade** (one pair chosen on training data, no per-task routing) captures most of this gain.
-- **No significant losses vs fixed cascades — and honest Arm-Only parity.** Against out-of-fold best fixed cascades, `CDE-Cortex-1` (`r3.4`) beats OOF Fixed Cascade on SWE-rebench Python 5-fold CV (`+2.2` points, `p=0.006`) and Longtail-SWE held-out fold 4 (`+3.5` points, `p=0.036`) with zero statistically significant losses on any pool. Those two wins match **Arm-Only** (same cascade policy, zero task features), 6 of 8 pools tie Arm-Only exactly, and on SWE-rebench Multilingual 5-fold CV (`F`), `r3.4` trails Arm-Only by `-1.1` points in pass rate (`p=0.001`) at `-$0.070`/task lower cost (`dUtility = -0.0058`, `p=0.142`).
-- **What `CDE-Cortex-1` adds:** calibrated pre-run solve forecasts (**`1.0%` Expected Calibration Error (ECE)** and **`0.756` Receiver Operating Characteristic Area Under the Curve (ROC-AUC)** vs Arm-Only `1.3%` ECE / `0.749` ROC-AUC), deployed silent-bug forecasts (`3.9%` ECE, `0.815` ROC-AUC on a proxy label, matching Arm-Only `0.817` overall), automatic pair selection with safety vetoes, and **zero-retrain 12-task lab onboarding** (`10.7%` vs `11.1%` simple average on random probes; **`11.5%` vs `36.5%` (`-68%` error, 12/12 labs)** on easy smoke tests; **`15.7%` vs `29.7%` (`-47%` error, 10/12 labs)** on hard probes; brand-new-lab `TextAUC = 0.524`).
+- **No significant losses vs fixed cascades — and honest Arm-Only parity.** Against out-of-fold best fixed cascades, `CDE-Cortex-1` (`r3.5`) beats OOF Fixed Cascade on SWE-rebench Python 5-fold CV (`+2.2` points, `p=0.006`) and Longtail-SWE held-out fold 4 (`+3.5` points, `p=0.036`) with zero statistically significant losses on any pool. Those two wins match **Arm-Only** (same cascade policy, zero task features), 6 of 8 pools tie Arm-Only exactly, and on SWE-rebench Multilingual 5-fold CV (`F`), `r3.5` trails Arm-Only by `-1.1` points in pass rate (`p=0.001`) at `-$0.070`/task lower cost (`dUtility = -0.0058`, `p=0.142`).
+- **What `CDE-Cortex-1` adds:** calibrated pre-run solve forecasts (**`1.0%` Expected Calibration Error (ECE)** and **`0.756` Receiver Operating Characteristic Area Under the Curve (ROC-AUC)** vs Arm-Only `1.3%` ECE / `0.749` ROC-AUC), deployed silent-bug forecasts (`3.9%` ECE, `0.815` ROC-AUC on a proxy label, matching Arm-Only `0.817` overall), automatic pair selection with evaluated safety floors, and **zero-retrain 12-task lab onboarding** via uncentered Rasch 1D IRT — beating BOTH `Beta(1,1)` simple averaging AND a 2-line logit difficulty-offset baseline (`Off`) across all three regimes (**`9.4%`** vs `Off 10.0%` / `Beta 11.1%` on random probes, 11/12 labs vs `Off`; **`10.5%`** vs `Off 11.1%` / `Beta 36.4%` [`-71%`] on easy smoke tests; **`12.5%`** vs `Off 14.6%` [`-2.1` pts] / `Beta 29.7%` [`-58%`] on hard probes, 9/12 labs vs `Off`; brand-new-lab `TextAUC = 0.524`).
 - **Chart assumption:** cascade results assume tests/CI catch Stage-1 failures (`100%` recall). Each missed `10%` costs `0.50` to `1.33` points of pass rate (`0.78` to `1.29` on 5-fold CV pools); see the sensitivity table in the model card.
 
-**Full reproducible baselines** (Random, Best Single, Arm-Only, Fixed Cascade, Per-task Oracle, and exact shipped `route()` defaults; two temporal holdouts and two repo-disjoint fold-4 splits excluded from `r3.4` dev fitting though previously inspected in `r3.2`, plus four 5-fold CV pools; paired 95% bootstrap CIs with 2,000 resamples; imperfect-verifier sensitivity) are produced by `node train/eval-baselines.mjs` and tabulated in the [model card](packs/coding-agent-v1/README.md). Limitations are listed in the model card's [Limitations and Assumptions](packs/coding-agent-v1/README.md#limitations-and-assumptions) section.
+**Full reproducible baselines** (Random, Best Single, Arm-Only, Fixed Cascade, Per-task Oracle, exact shipped `route()` defaults, and Pi's evaluated `RISK_PROFILES` policy; two temporal splits on Pools A & B and two repo-disjoint fold-4 splits on Pools C & D — all previously inspected in `r3.2` — plus four 5-fold CV pools; paired 95% bootstrap CIs with 2,000 resamples; imperfect-verifier sensitivity) are produced by `node train/eval-baselines.mjs` and tabulated in the [model card](packs/coding-agent-v1/README.md). Limitations are listed in the model card's [Limitations and Assumptions](packs/coding-agent-v1/README.md#limitations-and-assumptions) section.
 
 ![2026 Frontier Models: Verified Cross-Lab Cascading Beats GPT-5.5 xhigh at 2.1x Lower Cost](packs/coding-agent-v1/charts/pareto-cost-quality.svg)
 
@@ -74,7 +74,7 @@ Evaluated strictly on **unseen repositories** (both the task encoder and every m
 
 ![Before Calling Any AI, CDE-Cortex-1 Forecasts Success and Silent-Bug Risk](packs/coding-agent-v1/charts/calibration-reliability.svg)
 
-![12-Test New-Lab Onboarding: Matches Avg on Random Probes (10.7% vs 11.1%), -68% Under Easy Shift](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
+![12-Test New-Lab Onboarding: Uncentered Rasch 1D IRT Beats Simple Avg and 2-Line Logit Offset](packs/coding-agent-v1/charts/cat-lolo-convergence.svg)
 
 ### Python Inference (`model.safetensors` — Zero External Dependencies)
 
@@ -97,7 +97,7 @@ row = next(c for c in out["candidates"] if c["arm"] == out["selected"])
 print(row["pPred"], row["pLcb"], row["pSilentUcb"], row["estCost"])
 ```
 
-`route()` extracts the 32 task features itself (`extract_structured_features()`), so nothing runs blind, and shares the exact same routing policy as Pi (`pi-router.cjs` / `pi-router-policy.cjs`). Cascading requires `verifier_strength >= 0.8` (`has_verifier=True`); omitting it safely returns `"direct"`. Reference prices in `config.json` are dated `2026-12-10` estimates using the exact measured SWE-rebench per-trajectory medians (`96,986` uncached in + `1,215,488` cached in + `14,107` out across `27,299` runs, 76-arm catalog mean `$0.73`/task): pass observed per-task costs via `costs={...}` in production to capture per-model token-usage differences.
+`route()` extracts the 32 task features itself (`extract_structured_features()`), verifies SHA-256 `contentHashes` at load time, and shares the exact same routing policy as Pi (`pi-router.cjs` / `pi-router-policy.cjs`). Cascading is gated purely on explicit boolean `has_verifier=True` (preserving the default `verifier_strength=0.65`, zero hidden `0.03` discount or `0.8` threshold); omitting it safely returns `"direct"`. Reference prices in `config.json` are dated `2026-12-10` estimates using the exact measured SWE-rebench per-trajectory medians (`96,986` uncached in + `1,215,488` cached in + `14,107` out across `27,299` runs, 76-arm catalog mean `$0.73`/task): pass observed per-task costs via `costs={...}` in production to capture per-model token-usage differences.
 
 ## Privacy Guarantee
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates 5 reproducible, strictly ZERO-LEAKAGE unseen-repository benchmark charts (SVG)
-// for the CDE-Cortex-1 (r3.4) model card and CDEngine README using ONLY public benchmarks in
+// for the CDE-Cortex-1 (r3.5) model card and CDEngine README using ONLY public benchmarks in
 // `.cache/`, `router-core.wasm`, and native `zig build run-train`.
 //
 // ZERO-LEAKAGE GUARANTEE:
@@ -13,7 +13,7 @@
 //   2. multilingual-swebench.svg     — 10+ Languages SWE-bench (real USD bills; cross-lab routing + OOF fixed cascade)
 //   3. frontier-nov2026-longtail.svg — Nov 2026 Frontier (Longtail-SWE, 13 languages; OOF router, Arm-Only & fixed cascades)
 //   4. calibration-reliability.svg   — Pre-run forecast accuracy (pass chance & deployed silent-flaw risk vs Arm-Only)
-//   5. cat-lolo-convergence.svg      — 12-Lab calibration-bank onboarding vs Beta(1,1) simple average (random & shifted probes)
+//   5. cat-lolo-convergence.svg      — 12-Lab calibration-bank onboarding vs Beta(1,1) & 2-line Logit Offset (Off)
 //
 // Usage:
 //   node train/generate-charts.mjs [--out-dir ./packs/coding-agent-v1/charts] [--fast]
@@ -47,7 +47,7 @@ const MIN_VAR = 0.001;
 const MAX_VAR = 4.0;
 const SQRT2PI = Math.sqrt(2 * Math.PI);
 
-// Exact production r3.4 prior variances matching src/export.zig & src/train.zig
+// Exact production r3.5 prior variances matching src/export.zig & src/train.zig
 const PRIOR_ALPHA_VAR = 1.50;
 const PRIOR_AXIS_VARS = [
 	0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
@@ -205,7 +205,7 @@ function scoreArmLocal(phi, diff, mean, cov) {
 	return { z, sigma: Math.sqrt(v), pPred: sigmoid(z / Math.sqrt(1 + (Math.PI / 8) * v)) };
 }
 
-// ── Canonical r3.4 32-feature extractor (bit-exact with src/export.zig, src/train.zig & reference_loader.py) ──
+// ── Canonical r3.5 32-feature extractor (bit-exact with src/export.zig, src/train.zig & reference_loader.py) ──
 const KW_UNSAFE = ["unsafe", "ffi", 'extern "c"', "raw pointer", "transmute", "allocator", "mmap", "lifetime", "lifetimes", "borrow checker", "segfault", "use-after-free", "buffer", "overflow", "memory", "pointer", "pointers"].map((s) => Buffer.from(s, "ascii"));
 const KW_CONC = ["mutex", "atomic", "atomics", "lock-free", "deadlock", "deadlocks", "race", "race condition", "data race", "async", "await", "concurrent", "concurrency", "semaphore", "thread", "threads", "signal", "timeout", "timeouts", "parallel"].map((s) => Buffer.from(s, "ascii"));
 const KW_GPU = ["wgsl", "cuda", "spir-v", "shader", "shaders", "kernel", "kernels", "simd", "avx", "fft", "matrix", "tensor", "tensors", "algorithm", "algorithms", "complexity", "optimize", "optimization"].map((s) => Buffer.from(s, "ascii"));
@@ -340,7 +340,7 @@ function readJsonl(filePath) {
 	return readFileSync(filePath, "utf8").trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 }
 
-// Loads all 6 public datasets and trains 5 strictly zero-leakage r3.4 fold encoders (bit-aligned with src/train.zig)
+// Loads all 6 public datasets and trains 5 strictly zero-leakage r3.5 fold encoders (bit-aligned with src/train.zig)
 function loadAllAndTrainFoldEncoders(wasm) {
 	const suites = [
 		{ name: "swebench", tf: "swebench-tasks.jsonl", of: "swebench-outcomes.jsonl" },
@@ -485,7 +485,7 @@ function loadAllAndTrainFoldEncoders(wasm) {
 		});
 	}
 
-	console.log("Training 5 strictly zero-leakage r3.4 fold encoders (neither encoder nor models see test repos)...");
+	console.log("Training 5 strictly zero-leakage r3.5 fold encoders (neither encoder nor models see test repos)...");
 	const foldEnc = [0, 1, 2, 3, 4].map((vf) => trainFold(vf));
 	return { tasks, arms, obs, foldEnc };
 }
@@ -510,14 +510,14 @@ function runNativeTrainEval() {
 	let curSection = null;
 
 	const armRe = /JOINT 6-FAMILY \(Arm-only\)\s+n=\d+\s+PassAUC=([\d.]+)\s+ECE=([\d.]+)\s+SilentFlaw\|Fail AUC=([\d.]+)\s+\(ECE=([\d.]+)/;
-	const jointRe = /JOINT 6-FAMILY \(r3\.4 MIRT\)\s+n=\d+\s+PassAUC=([\d.]+)\s+ECE=([\d.]+)\s+SilentFlaw\|Fail AUC=([\d.]+)\s+\(ECE=([\d.]+)/;
+	const jointRe = /JOINT 6-FAMILY \(r3\.5 MIRT\)\s+n=\d+\s+PassAUC=([\d.]+)\s+ECE=([\d.]+)\s+SilentFlaw\|Fail AUC=([\d.]+)\s+\(ECE=([\d.]+)/;
 	const splitSilentRe = /per-split SilentAUC:\s+tb2=([\d.]+)\s+msb=([\d.]+)\s+reb_py26=([\d.]+)\s+reb_mu26=([\d.]+)\s+longtail26=([\d.]+)\s+lhtb26=([\d.]+)/;
 	const cleanBinRe = /CAL_CLEAN_BIN idx=(\d+) n=(\d+) pred=([\d.]+) obs=([\d.]+)/;
 	const cleanSumRe = /CAL_CLEAN_SUMMARY n=(\d+) q_ece=([\d.]+)/;
 	const silentBinRe = /CAL_SILENT_BIN idx=(\d+) n=(\d+) pred=([\d.]+) obs=([\d.]+)/;
 	const silentSumRe = /CAL_SILENT_SUMMARY n=(\d+) q_ece=([\d.]+)/;
-	const rowRe = /Held-out lab:\s+(\S+)\s+\(\s*(\d+)\s+arms?\)\s+K=0\(50%\)=\s*([\d.]+)%\s+Rand12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Easy12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Hard12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+TextAUC=([\d.]+)/;
-	const meanRe = /12-LAB MEAN:\s+K=0\(50%\)=\s*([\d.]+)%\s+Rand12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Easy12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Hard12:\s+Beta=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+TextAUC=([\d.]+)/;
+	const rowRe = /Held-out lab:\s+(\S+)\s+\(\s*(\d+)\s+arms?\)\s+K=0\(50%\)=\s*([\d.]+)%\s+Rand12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Easy12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Hard12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+TextAUC=([\d.]+)/;
+	const meanRe = /12-LAB MEAN:\s+K=0\(50%\)=\s*([\d.]+)%\s+Rand12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Easy12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+Hard12:\s+Beta=\s*([\d.]+)%\s+Off=\s*([\d.]+)%\s+IRT=\s*([\d.]+)%\s+TextAUC=([\d.]+)/;
 
 	for (const line of r.stdout.split(/\r?\n/)) {
 		let m;
@@ -534,23 +534,23 @@ function runNativeTrainEval() {
 			labs.push({
 				lab: m[1], arms: Number(m[2]),
 				err0: Number(m[3]) / 100,
-				randBeta: Number(m[4]) / 100, randIrt: Number(m[5]) / 100,
-				easyBeta: Number(m[6]) / 100, easyIrt: Number(m[7]) / 100,
-				hardBeta: Number(m[8]) / 100, hardIrt: Number(m[9]) / 100,
-				textAuc: Number(m[10]),
+				randBeta: Number(m[4]) / 100, randOff: Number(m[5]) / 100, randIrt: Number(m[6]) / 100,
+				easyBeta: Number(m[7]) / 100, easyOff: Number(m[8]) / 100, easyIrt: Number(m[9]) / 100,
+				hardBeta: Number(m[10]) / 100, hardOff: Number(m[11]) / 100, hardIrt: Number(m[12]) / 100,
+				textAuc: Number(m[13]),
 			});
 		} else if ((m = line.match(meanRe))) {
 			meanRow = {
 				err0: Number(m[1]) / 100,
-				randBeta: Number(m[2]) / 100, randIrt: Number(m[3]) / 100,
-				easyBeta: Number(m[4]) / 100, easyIrt: Number(m[5]) / 100,
-				hardBeta: Number(m[6]) / 100, hardIrt: Number(m[7]) / 100,
-				textAuc: Number(m[8]),
+				randBeta: Number(m[2]) / 100, randOff: Number(m[3]) / 100, randIrt: Number(m[4]) / 100,
+				easyBeta: Number(m[5]) / 100, easyOff: Number(m[6]) / 100, easyIrt: Number(m[7]) / 100,
+				hardBeta: Number(m[8]) / 100, hardOff: Number(m[9]) / 100, hardIrt: Number(m[10]) / 100,
+				textAuc: Number(m[11]),
 			};
 		}
 	}
 	if (calClean.bins.length === 0 || calSilent.bins.length === 0 || labs.length === 0 || !meanRow) {
-		throw new Error("Could not parse native Zig r3.4 calibration / 12-lab output:\n" + r.stdout);
+		throw new Error("Could not parse native Zig r3.5 calibration / 12-lab output:\n" + r.stdout);
 	}
 	return { passAuc, sfAuc, armPassAuc, armSfAuc, headEce, splitSilent, calClean, calSilent, lolo: { labs, mean: meanRow } };
 }
@@ -911,7 +911,7 @@ function renderSweBenchMultiSvg(sb) {
 		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 50}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155">Average Cost per Task Across Executed AIs (Real Provider USD Bills, lower is better)</text>`,
 		`<text x="20" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="12.2" font-weight="600" fill="#334155" transform="rotate(-90 20 ${(padT + plotH / 2).toFixed(1)})">Tasks Solved (%, higher is better)</text>`,
 		`<text x="28" y="${H - 32}" font-size="9.7" fill="#64748b">Repo-disjoint 5-fold CV: encoder and model profiles retrained on other repos. Gray dotted = Arm-Only router (no task features). Purple = OOF best fixed pair (MiniMax M2.5 → Gemini 3 Flash).</text>`,
-		`<text x="28" y="${H - 19}" font-size="9.7" fill="#64748b">At benchmark scale (lambda=0.23), r3.4 ties OOF fixed cascade &amp; Arm-Only at ${(100 * fixedPt.passRate).toFixed(1)}% @ $${fixedPt.avgCost.toFixed(2)}; peak (${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)}) vs fixed p=${sb.peakVsFixedP.toFixed(3)} (n=${sb.nTasks}).</text>`,
+		`<text x="28" y="${H - 19}" font-size="9.7" fill="#64748b">At benchmark scale (lambda=0.23), r3.5 ties OOF fixed cascade &amp; Arm-Only at ${(100 * fixedPt.passRate).toFixed(1)}% @ $${fixedPt.avgCost.toFixed(2)}; peak (${(100 * peakCasc.passRate).toFixed(1)}% @ $${peakCasc.avgCost.toFixed(2)}) vs fixed p=${sb.peakVsFixedP.toFixed(3)} (n=${sb.nTasks}).</text>`,
 		`<text x="28" y="${H - 6}" font-size="9.7" font-weight="700" fill="#92400e">${VERIFIER_NOTE}</text>`,
 		`</svg>\n`,
 	].join("\n");
@@ -980,7 +980,7 @@ function renderLongtailSvg(lt) {
 		`<line x1="${xOp2.toFixed(1)}" y1="${padT - 8}" x2="${xOp2.toFixed(1)}" y2="${padT + rows.length * rowH + 4}" stroke="#d97706" stroke-dasharray="5 3" stroke-width="1.5"/>`,
 		...barEls,
 		`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 76}" text-anchor="middle" font-size="11.8" font-weight="600" fill="#334155">Tasks Solved Across 13 Languages (%, higher is better; dashed orange = Opus 5.5 with 2 tries)</text>`,
-		`<text x="28" y="${H - 55}" font-size="9.6" fill="#64748b">CDE-Cortex-1 r3.4 (${(100 * lt.peak.pass).toFixed(1)}% at ${(100 * lt.peak.opusCalls).toFixed(0)}% Opus) matches Arm-Only (${(100 * lt.armPeak.pass).toFixed(1)}% at ${(100 * lt.armPeak.opusCalls).toFixed(0)}%) and ties GPT-6.1 Sol→Opus (${(100 * lt.rows.sol.pass).toFixed(1)}% at ${(100 * lt.rows.sol.opusCalls).toFixed(0)}%);</text>`,
+		`<text x="28" y="${H - 55}" font-size="9.6" fill="#64748b">CDE-Cortex-1 r3.5 (${(100 * lt.peak.pass).toFixed(1)}% at ${(100 * lt.peak.opusCalls).toFixed(0)}% Opus) matches Arm-Only (${(100 * lt.armPeak.pass).toFixed(1)}% at ${(100 * lt.armPeak.opusCalls).toFixed(0)}%) and ties GPT-6.1 Sol→Opus (${(100 * lt.rows.sol.pass).toFixed(1)}% at ${(100 * lt.rows.sol.opusCalls).toFixed(0)}%);</text>`,
 		`<text x="28" y="${H - 42}" font-size="9.6" fill="#64748b">vs OOF Fixed Cascade (${(100 * lt.fixedOof.passRate).toFixed(1)}% at 0% Opus): +${((lt.peak.pass - lt.fixedOof.passRate) * 100).toFixed(1)} pts (p=${lt.peakVsFixedOofP.toFixed(3)}). GPT-5.6 Luna→Opus (${(100 * lt.rows.luna.pass).toFixed(1)}%) is the best in-sample Opus-fallback pair.</text>`,
 		`<text x="28" y="${H - 29}" font-size="9.6" fill="#64748b">Note: "% Opus calls" counts ONLY Opus 5.5 invocations; non-Opus Stage-1 models (e.g., GPT-6.1 Sol) still incur API cost (see model card Tables D &amp; H for token-derived USD).</text>`,
 		`<text x="28" y="${H - 16}" font-size="9.6" font-weight="700" fill="#92400e">${VERIFIER_NOTE}</text>`,
@@ -1132,11 +1132,11 @@ function renderLoloOnboardingSvg(lolo) {
 	}
 
 	const rowEls = [];
-	let randWins = 0, easyWins = 0, hardWins = 0;
+	let randWinsOff = 0, easyWinsOff = 0, hardWinsOff = 0;
 	for (const r of sorted) {
-		if (r.randIrt < r.randBeta) randWins++;
-		if (r.easyIrt < r.easyBeta) easyWins++;
-		if (r.hardIrt < r.hardBeta) hardWins++;
+		if (r.randIrt < r.randOff) randWinsOff++;
+		if (r.easyIrt < r.easyOff) easyWinsOff++;
+		if (r.hardIrt < r.hardOff) hardWinsOff++;
 	}
 
 	for (let i = 0; i < rows.length; i++) {
@@ -1153,31 +1153,33 @@ function renderLoloOnboardingSvg(lolo) {
 			rowEls.push(`<rect x="20" y="${(y - 12.5).toFixed(1)}" width="${W - 40}" height="25" fill="#f8fafc"/>`);
 		}
 
-		// Left panel: Random 12 probes (K=0 gray dot, Beta(1,1) orange diamond, IRT blue dot)
-		const lx0 = xL(r.err0), lxB = xL(r.randBeta), lxI = xL(r.randIrt);
-		// Right panel: Shifted Easy-12 probes (Beta(1,1) orange diamond -> IRT blue dot with arrow!)
-		const rxB = xR(r.easyBeta), rxI = xR(r.easyIrt);
+		// Left panel: Random 12 probes (K=0 gray dot, Beta(1,1) orange diamond, 2-line Logit Offset purple square, 1D IRT blue dot)
+		const lx0 = xL(r.err0), lxB = xL(r.randBeta), lxO = xL(r.randOff), lxI = xL(r.randIrt);
+		// Right panel: Shifted Easy-12 probes (Beta(1,1) orange diamond -> Logit Offset purple square -> 1D IRT blue dot)
+		const rxB = xR(r.easyBeta), rxO = xR(r.easyOff), rxI = xR(r.easyIrt);
 		const easyDrop = (r.easyBeta - r.easyIrt) * 100;
 
 		rowEls.push(
 			`<text x="${labTextX}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="${r.isMean ? 11.4 : 10.9}" font-weight="${r.isMean ? 800 : 600}" fill="${r.isMean ? "#1e3a8a" : "#0f172a"}">${escXml(name)}</text>`,
 			// Left panel line & markers
 			`<line x1="${Math.min(lx0, lxI).toFixed(1)}" y1="${y.toFixed(1)}" x2="${Math.max(lx0, lxI).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#cbd5e1" stroke-width="${r.isMean ? 2.4 : 1.6}"/>`,
-			`<circle cx="${lx0.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 4.8 : 3.8}" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>`,
+			`<circle cx="${lx0.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 4.6 : 3.6}" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>`,
 			`<rect x="${(lxB - 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 ${lxB.toFixed(1)} ${y.toFixed(1)})"/>`,
-			`<circle cx="${lxI.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 5.6 : 4.6}" fill="${r.isMean ? "#1d4ed8" : "#2563eb"}" stroke="#ffffff" stroke-width="1.3"/>`,
+			`<rect x="${(lxO - 3.8).toFixed(1)}" y="${(y - 3.8).toFixed(1)}" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>`,
+			`<circle cx="${lxI.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 5.6 : 4.5}" fill="${r.isMean ? "#1d4ed8" : "#2563eb"}" stroke="#ffffff" stroke-width="1.3"/>`,
 			`<text x="${(leftX + leftW + 8).toFixed(1)}" y="${(y + 3.8).toFixed(1)}" font-size="9.6" font-weight="${r.isMean ? 800 : 600}" fill="${r.isMean ? "#1e3a8a" : "#475569"}">${(100 * r.randIrt).toFixed(1)}%</text>`,
 			// Right panel arrow & markers
 			`<line x1="${(rxB - 5).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(rxI + 7).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${r.isMean ? "#1d4ed8" : "#3b82f6"}" stroke-width="${r.isMean ? 3.0 : 2.1}" marker-end="url(#arrowBlue5)"/>`,
 			`<rect x="${(rxB - 4.4).toFixed(1)}" y="${(y - 4.4).toFixed(1)}" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 ${rxB.toFixed(1)} ${y.toFixed(1)})"/>`,
-			`<circle cx="${rxI.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 5.8 : 4.8}" fill="${r.isMean ? "#1d4ed8" : "#2563eb"}" stroke="#ffffff" stroke-width="1.3"/>`,
+			`<rect x="${(rxO - 4.0).toFixed(1)}" y="${(y - 4.0).toFixed(1)}" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>`,
+			`<circle cx="${rxI.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.isMean ? 5.8 : 4.6}" fill="${r.isMean ? "#1d4ed8" : "#2563eb"}" stroke="#ffffff" stroke-width="1.3"/>`,
 			`<rect x="${W - 84}" y="${(y - 9.5).toFixed(1)}" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>`,
 			`<text x="${W - 53}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-${easyDrop.toFixed(0)} pts</text>`,
 		);
 	}
 
 	const easyPctCut = ((lolo.mean.easyBeta - lolo.mean.easyIrt) / lolo.mean.easyBeta) * 100;
-	const hardPctCut = ((lolo.mean.hardBeta - lolo.mean.hardIrt) / lolo.mean.hardBeta) * 100;
+	const hardOffGain = (lolo.mean.hardOff - lolo.mean.hardIrt) * 100;
 
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">`,
@@ -1185,23 +1187,25 @@ function renderLoloOnboardingSvg(lolo) {
 		`  <marker id="arrowBlue5" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/></marker>`,
 		`</defs>`,
 		`<rect width="${W}" height="${H}" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>`,
-		`<text x="28" y="34" font-size="16.4" font-weight="800" fill="#0f172a">12-Test New-Lab Onboarding: Matches Avg on Random Probes (${(100 * lolo.mean.randIrt).toFixed(1)}% vs ${(100 * lolo.mean.randBeta).toFixed(1)}%), -${easyPctCut.toFixed(0)}% Under Easy Shift</text>`,
-		`<text x="28" y="55" font-size="11.9" fill="#475569">Leave-one-lab-out test (${totalArms} models, 12 labs): each lab is hidden from training, then calibrated on 12 probes using other-11-lab task difficulties</text>`,
-		// Legend
-		`<circle cx="34" cy="76" r="4.5" fill="#94a3b8"/>`,
-		`<text x="44" y="80" font-size="10.8" fill="#475569">Before tests (50% guess): ${(100 * lolo.mean.err0).toFixed(1)}%</text>`,
-		`<rect x="242" y="71.5" width="9" height="9" fill="#f59e0b" transform="rotate(45 246.5 76)"/>`,
-		`<text x="258" y="80" font-size="10.8" font-weight="700" fill="#b45309">1-line Simple Avg Beta(1,1): (passes+1)/14</text>`,
-		`<circle cx="516" cy="76" r="5" fill="#2563eb"/>`,
-		`<text x="527" y="80" font-size="10.8" font-weight="700" fill="#1d4ed8">CDE-Cortex-1 IRT (difficulty-adjusted, zero retrain)</text>`,
+		`<text x="28" y="34" font-size="16.2" font-weight="800" fill="#0f172a">12-Test New-Lab Onboarding: Uncentered Rasch 1D IRT Beats Simple Avg &amp; 2-Line Logit Offset</text>`,
+		`<text x="28" y="55" font-size="11.9" fill="#475569">Leave-one-lab-out test (${totalArms} models, 12 labs): each lab hidden from training, calibrated on 12 probes using other-11-lab difficulties</text>`,
+		// Legend (all 4 series cleanly spaced)
+		`<circle cx="34" cy="76" r="4.3" fill="#94a3b8"/>`,
+		`<text x="44" y="80" font-size="10.5" fill="#475569">Before tests (50%): ${(100 * lolo.mean.err0).toFixed(1)}%</text>`,
+		`<rect x="196" y="71.5" width="8.6" height="8.6" fill="#f59e0b" transform="rotate(45 200.3 76)"/>`,
+		`<text x="211" y="80" font-size="10.5" font-weight="700" fill="#b45309">Beta(1,1) avg: (p+1)/14</text>`,
+		`<rect x="356" y="71.8" width="8.4" height="8.4" rx="1.2" fill="#7c3aed"/>`,
+		`<text x="370" y="80" font-size="10.5" font-weight="700" fill="#6d28d9">2-line Logit Offset (Off)</text>`,
+		`<circle cx="526" cy="76" r="5" fill="#2563eb"/>`,
+		`<text x="537" y="80" font-size="10.5" font-weight="700" fill="#1d4ed8">CDE-Cortex-1 1D IRT (Rasch EB, zero retrain)</text>`,
 		// Panel titles
-		`<text x="${leftX}" y="102" font-size="11.6" font-weight="800" fill="#0f172a">A. 12 Random Probes (Beta ${(100 * lolo.mean.randBeta).toFixed(1)}% vs IRT ${(100 * lolo.mean.randIrt).toFixed(1)}%; ${randWins}/12 labs)</text>`,
-		`<text x="${rightX}" y="102" font-size="11.6" font-weight="800" fill="#0f172a">B. 12 Easy Smoke Tests (Beta ${(100 * lolo.mean.easyBeta).toFixed(1)}% → IRT ${(100 * lolo.mean.easyIrt).toFixed(1)}%; ${easyWins}/12)</text>`,
+		`<text x="${leftX}" y="102" font-size="10.4" font-weight="800" fill="#0f172a">A. Random-12 (Beta ${(100 * lolo.mean.randBeta).toFixed(1)}% | Off ${(100 * lolo.mean.randOff).toFixed(1)}% | IRT ${(100 * lolo.mean.randIrt).toFixed(1)}%; ${randWinsOff}/12 vs Off)</text>`,
+		`<text x="${rightX}" y="102" font-size="10.4" font-weight="800" fill="#0f172a">B. Easy-12 Shift (Beta ${(100 * lolo.mean.easyBeta).toFixed(1)}% | Off ${(100 * lolo.mean.easyOff).toFixed(1)}% → IRT ${(100 * lolo.mean.easyIrt).toFixed(1)}%; -${easyPctCut.toFixed(0)}%)</text>`,
 		...grid,
 		...rowEls,
 		`<text x="${(leftX + leftW / 2).toFixed(1)}" y="${H - 44}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Avg Solve-Rate Error on Unseen Repos (%, lower is better)</text>`,
 		`<text x="${(rightX + rightW / 2).toFixed(1)}" y="${H - 44}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Avg Solve-Rate Error Under Easy Probe Shift (%, lower is better)</text>`,
-		`<text x="28" y="${H - 25}" font-size="9.6" fill="#64748b">Under Hard-12 probe shift (not shown above): Simple Avg Beta(1,1) = ${(100 * lolo.mean.hardBeta).toFixed(1)}% error → CDE-Cortex-1 IRT = ${(100 * lolo.mean.hardIrt).toFixed(1)}% (-${hardPctCut.toFixed(0)}%, beats Beta on ${hardWins}/12 labs).</text>`,
+		`<text x="28" y="${H - 25}" font-size="9.6" fill="#64748b">Under Hard-12 probe shift: Beta(1,1) ${(100 * lolo.mean.hardBeta).toFixed(1)}% | 2-line Logit Offset (Off) ${(100 * lolo.mean.hardOff).toFixed(1)}% → CDE-Cortex-1 1D IRT ${(100 * lolo.mean.hardIrt).toFixed(1)}% (-${hardOffGain.toFixed(1)} pts vs Off, beats Off on ${hardWinsOff}/12 labs).</text>`,
 		`<text x="28" y="${H - 10}" font-size="9.6" fill="#64748b">Repo- and lab-disjoint: probe difficulties come strictly from the other 11 labs on training repos. Scope note: IRT calibrates overall solve rate; brand-new-lab per-task TextAUC is ${lolo.mean.textAuc.toFixed(3)}.</text>`,
 		`</svg>\n`,
 	].join("\n");
@@ -1220,7 +1224,7 @@ function main() {
 	const pmArm = new Float64Array(1);
 	const pcArm = makePriorCov(0, PRIOR_ALPHA_VAR, 0);
 
-	// ── 1. SWE-rebench Python 2026 (100% ZERO-LEAKAGE — r3.4 Encoder + Arms OOF!) ────
+	// ── 1. SWE-rebench Python 2026 (100% ZERO-LEAKAGE — r3.5 Encoder + Arms OOF!) ────
 	const rebIds = tasks.map((t, i) => (t.split === "rebench_py_2026_spring" ? i : -1)).filter((i) => i >= 0);
 	const rebSet = new Set(rebIds);
 	const rebObs = obs.filter((o) => rebSet.has(o.ti) && arms[o.ai].scaffold === "swelike-py" && o.cost > 0);
@@ -1394,7 +1398,7 @@ function main() {
 		fixedOof: sbFixedOof, peakVsFixedP: sbPeakVsFixedP,
 	};
 
-	// ── 3. Nov 2026 Longtail-SWE (ACTUAL Zero-Leakage r3.4 Router + Arm-Only + OOF Fixed!) ─
+	// ── 3. Nov 2026 Longtail-SWE (ACTUAL Zero-Leakage r3.5 Router + Arm-Only + OOF Fixed!) ─
 	const ltIds = tasks.map((t, i) => (t.split === "longtail_swe_2026" ? i : -1)).filter((i) => i >= 0);
 	const ltSet = new Set(ltIds);
 	const ltObs = obs.filter((o) => ltSet.has(o.ti) && arms[o.ai].scaffold === "swelike");
@@ -1498,7 +1502,7 @@ function main() {
 	};
 	const fixSol = ltFixedCascade("gpt-6.1-sol@high");
 	const fixLuna = ltFixedCascade("gpt-5.6-luna@xhigh");
-	console.log(`  [longtail] r3.4 ${(100 * ltPeak.pass).toFixed(1)}% (${(100 * ltPeak.opusCalls).toFixed(1)}%) | Arm-Only ${(100 * ltArmPeak.pass).toFixed(1)}% (${(100 * ltArmPeak.opusCalls).toFixed(1)}%) | Fixed OOF ${(100 * ltFixedOof.passRate).toFixed(1)}% (0%) | Sol->Opus ${(100 * fixSol.pass).toFixed(1)}% | Luna->Opus ${(100 * fixLuna.pass).toFixed(1)}%`);
+	console.log(`  [longtail] r3.5 ${(100 * ltPeak.pass).toFixed(1)}% (${(100 * ltPeak.opusCalls).toFixed(1)}%) | Arm-Only ${(100 * ltArmPeak.pass).toFixed(1)}% (${(100 * ltArmPeak.opusCalls).toFixed(1)}%) | Fixed OOF ${(100 * ltFixedOof.passRate).toFixed(1)}% (0%) | Sol->Opus ${(100 * fixSol.pass).toFixed(1)}% | Luna->Opus ${(100 * fixLuna.pass).toFixed(1)}%`);
 	const ltSummary = {
 		nTasks: ltComplete.length,
 		peak: ltPeak,
@@ -1509,14 +1513,14 @@ function main() {
 		opusPass1: op.p1,
 		opusPass2: op.p2,
 		bars: [
-			{ label: "CDE-Cortex-1 r3.4 (OOF, lam=0.15)", pass: ltPeak.pass, kind: "cortex_peak", callsTag: `${(100 * ltPeak.opusCalls).toFixed(0)}% Opus calls` },
+			{ label: "CDE-Cortex-1 r3.5 (OOF, lam=0.15)", pass: ltPeak.pass, kind: "cortex_peak", callsTag: `${(100 * ltPeak.opusCalls).toFixed(0)}% Opus calls` },
 			{ label: "Arm-Only Router (OOF, no task features)", pass: ltArmPeak.pass, kind: "arm_only", callsTag: `${(100 * ltArmPeak.opusCalls).toFixed(0)}% Opus calls` },
 			{ label: "Fixed Cascade (OOF best train pair)", pass: ltFixedOof.passRate, kind: "fixed_oof", callsTag: `${(100 * ltFixedOof.avgCost).toFixed(0)}% Opus calls` },
 			{ label: "In-sample Pair: GPT-6.1 Sol → Opus 5.5", pass: fixSol.pass, kind: "fixed_in", callsTag: `${(100 * fixSol.opusCalls).toFixed(0)}% Opus calls` },
 			{ label: "In-sample Pair: GPT-5.6 Luna → Opus 5.5", pass: fixLuna.pass, kind: "fixed_in", callsTag: `${(100 * fixLuna.opusCalls).toFixed(0)}% Opus calls` },
 			{ label: "Claude Opus 5.5 (2 tries)", pass: op.p2, kind: "pass2", callsTag: `${Math.round(100 * (2 - op.p1))}% Opus calls` },
 			{ label: "Claude Opus 5.5 (1 try)", pass: op.p1, kind: "single", callsTag: "100% Opus calls" },
-			{ label: "CDE-Cortex-1 r3.4 (Strict Budget, OOF)", pass: ltBudget.pass, kind: "cortex_budget", callsTag: `${(100 * ltBudget.opusCalls).toFixed(0)}% Opus calls` },
+			{ label: "CDE-Cortex-1 r3.5 (Strict Budget, OOF)", pass: ltBudget.pass, kind: "cortex_budget", callsTag: `${(100 * ltBudget.opusCalls).toFixed(0)}% Opus calls` },
 			{ label: "GPT-6.1 Sol (1 try)", pass: g61.p1, kind: "single", callsTag: "0% Opus calls" },
 			{ label: "GPT-5.6 Sol (1 try)", pass: g56.p1, kind: "single", callsTag: "0% Opus calls" },
 			{ label: "Kimi K3.1 Pro (1 try)", pass: k31.p1, kind: "single", callsTag: "0% Opus calls" },
@@ -1533,12 +1537,12 @@ function main() {
 		const nativeEval = runNativeTrainEval();
 		writeFileSync(join(outDir, "calibration-reliability.svg"), renderCalibrationSvg(nativeEval.calClean, nativeEval.calSilent, nativeEval.sfAuc, nativeEval.passAuc, nativeEval.armPassAuc, nativeEval.armSfAuc, nativeEval.headEce, nativeEval.splitSilent), "utf8");
 		writeFileSync(join(outDir, "cat-lolo-convergence.svg"), renderLoloOnboardingSvg(nativeEval.lolo), "utf8");
-		console.log(`Generated all 5 zero-leakage plain-English r3.4 charts in ${outDir}:`);
+		console.log(`Generated all 5 zero-leakage plain-English r3.5 charts in ${outDir}:`);
 		console.log(`  1. pareto-cost-quality.svg       Best single: ${rebBestSingle.model} (${(100 * rebBestSingle.passRate).toFixed(1)}% @ $${rebBestSingle.avgCost.toFixed(2)}, 2-try ${(100 * rebBestSingle.pass2).toFixed(1)}% @ $${rebBestSingle.pass2Cost.toFixed(2)}) | Saver: ${(100 * rebSaver.passRate).toFixed(1)}% @ $${rebSaver.avgCost.toFixed(2)} (p=${rebSaverVsFixedP.toFixed(3)} vs fixed ${(100 * rebFixedOof.passRate).toFixed(1)}% @ $${rebFixedOof.avgCost.toFixed(3)}) | Peak: ${(100 * rebPeak.passRate).toFixed(1)}% @ $${rebPeak.avgCost.toFixed(2)}`);
 		console.log(`  2. multilingual-swebench.svg     1-AI max: ${(100 * sbBestDirect.passRate).toFixed(1)}% @ $${sbBestDirect.avgCost.toFixed(2)} | Peak: ${(100 * sbPeakCascade.passRate).toFixed(1)}% @ $${sbPeakCascade.avgCost.toFixed(2)} (p=${sbPeakVsFixedP.toFixed(3)} vs fixed ${(100 * sbFixedOof.passRate).toFixed(1)}% @ $${sbFixedOof.avgCost.toFixed(3)})`);
-		console.log(`  3. frontier-nov2026-longtail.svg r3.4: ${(100 * ltPeak.pass).toFixed(1)}% (${(100 * ltPeak.opusCalls).toFixed(1)}% Opus) | Budget: ${(100 * ltBudget.pass).toFixed(1)}% (${(100 * ltBudget.opusCalls).toFixed(1)}% Opus) | Opus 2-tries: ${(100 * op.p2).toFixed(1)}%`);
+		console.log(`  3. frontier-nov2026-longtail.svg r3.5: ${(100 * ltPeak.pass).toFixed(1)}% (${(100 * ltPeak.opusCalls).toFixed(1)}% Opus) | Budget: ${(100 * ltBudget.pass).toFixed(1)}% (${(100 * ltBudget.opusCalls).toFixed(1)}% Opus) | Opus 2-tries: ${(100 * op.p2).toFixed(1)}%`);
 		console.log(`  4. calibration-reliability.svg   Pass ECE=${(100 * nativeEval.headEce.clean).toFixed(2)}% AUC=${nativeEval.passAuc.toFixed(4)} (Arm-Only ${(100 * nativeEval.headEce.armClean).toFixed(2)}% / ${nativeEval.armPassAuc.toFixed(4)}), Deployed Silent-Flaw ECE=${(100 * nativeEval.headEce.silent).toFixed(2)}% AUC=${nativeEval.sfAuc.toFixed(4)} (${nativeEval.calSilent.bins.length} bins)`);
-		console.log(`  5. cat-lolo-convergence.svg      12-Lab Mean: K=0 ${(100 * nativeEval.lolo.mean.err0).toFixed(1)}% | Rand12 Beta ${(100 * nativeEval.lolo.mean.randBeta).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.randIrt).toFixed(1)}% | Easy12 Beta ${(100 * nativeEval.lolo.mean.easyBeta).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.easyIrt).toFixed(1)}% | Hard12 Beta ${(100 * nativeEval.lolo.mean.hardBeta).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.hardIrt).toFixed(1)}% | TextAUC ${nativeEval.lolo.mean.textAuc.toFixed(3)}`);
+		console.log(`  5. cat-lolo-convergence.svg      12-Lab Mean: K=0 ${(100 * nativeEval.lolo.mean.err0).toFixed(1)}% | Rand12 Beta ${(100 * nativeEval.lolo.mean.randBeta).toFixed(1)}% Off ${(100 * nativeEval.lolo.mean.randOff).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.randIrt).toFixed(1)}% | Easy12 Beta ${(100 * nativeEval.lolo.mean.easyBeta).toFixed(1)}% Off ${(100 * nativeEval.lolo.mean.easyOff).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.easyIrt).toFixed(1)}% | Hard12 Beta ${(100 * nativeEval.lolo.mean.hardBeta).toFixed(1)}% Off ${(100 * nativeEval.lolo.mean.hardOff).toFixed(1)}% -> IRT ${(100 * nativeEval.lolo.mean.hardIrt).toFixed(1)}% | TextAUC ${nativeEval.lolo.mean.textAuc.toFixed(3)}`);
 	} else {
 		console.log(`Updated charts 1–3 in ${outDir} (--fast mode).`);
 	}

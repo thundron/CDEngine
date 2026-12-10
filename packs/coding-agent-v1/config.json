@@ -2,12 +2,12 @@
   "model_type": "cdengine_bayesian_mirt",
   "schemaVersion": 1,
   "packId": "coding-agent-v1",
-  "encoderId": "coding-agent-v1-public-2026-r3.4",
+  "encoderId": "coding-agent-v1-public-2026-r3.5",
   "contentHashes": {
-    "weightsSha256": "9c6a98e9c65c9d49d1e9b841668e51488f0e63fffd44d7a7ff04c258f9f6bbdf",
+    "weightsSha256": "88ef9af78a1637383a0618262791ccd59740dbfa4daf3dcb338b86919ba71797",
     "wasmSha256": "4bc41fc5fa5441c0b6c5d3ed4d951717da176ea96c6e080b449e4711e9a57108",
-    "encoderSha256": "b0c9609b2a7779f05d4d481abba24be39d3ced51b6421d8b6a3abe1e4ff6701e",
-    "armsSha256": "04aeffcd0fbea9d437d62618c892cefb671f8d7d43363bafab8d0c62006f712a"
+    "encoderSha256": "15134514a06b5b020a26e7db4d0fc6f9b4f095e758ea434bdd70f95d612b6b84",
+    "armsSha256": "04cde7c8b94541d1e578c6b9bf587492508c0cc71475e5d7d6ca53e693e7db29"
   },
   "provenance": "100% public benchmarks (SWE-bench, Terminal-Bench 2.0, Multi-SWE-bench, SWE-rebench 2026, Longtail-SWE Nov 2026, LHTB 2.0 Dec 2026); zero private or personal data",
   "axes": [
@@ -97,7 +97,6 @@
   "policyDefaults": {
     "lambdaCost": 0.1,
     "lambdaTimePerMin": 0,
-    "verifierEscapeRate": 0.03,
     "cascadeLatentCorrSameLab": 0.72,
     "cascadeLatentCorrCrossLab": 0.66,
     "cascadeFailCostMult": 1.2,

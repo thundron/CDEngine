@@ -1,4 +1,4 @@
-//! Public-only v1 artifact exporter (`r3.4`) for the universal Bayesian IRT router.
+//! Public-only v1 artifact exporter (`r3.5`) for the universal Bayesian IRT router.
 //! Zero runtime or framework-specific dependencies: reads ONLY public benchmark
 //! caches (`./.cache/{swebench,tb2,msb,swe-rebench,longtail,lhtb}-{tasks,outcomes}.jsonl`),
 //! trains the 16-axis interpretable + binary-TF sparse-hashed MIRT encoder with
@@ -626,7 +626,7 @@ pub fn main(init: std.process.Init) !void {
     var lab_set: std.StringHashMapUnmanaged(void) = .empty;
     for (arms) |a| try lab_set.put(arena, a.provider, {});
 
-    try out.print("Public-only r3.4 exporter loaded: {d} tasks, {d} canonical arms ({d} providers), {d} outcomes across 6 benchmark families\n", .{
+    try out.print("Public-only r3.5 exporter loaded: {d} tasks, {d} canonical arms ({d} providers), {d} outcomes across 6 benchmark families\n", .{
         tasks.len, arms.len, lab_set.count(), obs.len,
     });
 
@@ -1054,7 +1054,7 @@ pub fn main(init: std.process.Init) !void {
     for (1..DS1) |i| prior_sf_cov[math.upperIndex(DS1, i, i)] = SILENT_AXIS_VAR;
 
     // 8. Serialize `<out_dir>/router-encoder.json`
-    const encoder_id = "coding-agent-v1-public-2026-r3.4";
+    const encoder_id = "coding-agent-v1-public-2026-r3.5";
     var enc_buf: std.ArrayList(u8) = .empty;
     try enc_buf.appendSlice(arena, "{\n");
     try enc_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
@@ -1132,7 +1132,6 @@ pub fn main(init: std.process.Init) !void {
     try enc_buf.appendSlice(arena, "  \"policyDefaults\": {\n");
     try enc_buf.appendSlice(arena, "    \"lambdaCost\": 0.10,\n");
     try enc_buf.appendSlice(arena, "    \"lambdaTimePerMin\": 0.0,\n");
-    try enc_buf.appendSlice(arena, "    \"verifierEscapeRate\": 0.03,\n");
     try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrSameLab\": 0.72,\n");
     try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrCrossLab\": 0.66,\n");
     try enc_buf.appendSlice(arena, "    \"cascadeFailCostMult\": 1.20,\n");

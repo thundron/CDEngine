@@ -11,6 +11,7 @@ Uses only the Python standard library and matches `router-core.wasm` outputs wit
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import re
@@ -573,10 +574,17 @@ class BayesianIrtRouter:
         self.reference_prices = dict(reference_prices or {})
 
     @classmethod
-    def from_safetensors(cls, pack_dir: str | Path) -> "BayesianIrtRouter":
+    def from_safetensors(cls, pack_dir: str | Path, *, verify_hashes: bool = True) -> "BayesianIrtRouter":
         p = Path(pack_dir)
         cfg = json.loads((p / "config.json").read_text(encoding="utf-8"))
-        tensors, _ = load_safetensors_stdlib(p / "model.safetensors")
+        st_path = p / "model.safetensors"
+        if verify_hashes:
+            expected_w = (cfg.get("contentHashes") or {}).get("weightsSha256")
+            if isinstance(expected_w, str) and expected_w:
+                actual_w = hashlib.sha256(st_path.read_bytes()).hexdigest()
+                if actual_w != expected_w:
+                    raise ValueError(f"model.safetensors SHA-256 mismatch: expected {expected_w}, got {actual_w}")
+        tensors, _ = load_safetensors_stdlib(st_path)
         dims = cfg["dimensions"]
         d1 = dims["d"] + 1
         ds1 = dims["dSilent"] + 1
@@ -626,16 +634,33 @@ class BayesianIrtRouter:
         arms_path: str | Path | None = None,
         *,
         config_path: str | Path | None = None,
+        verify_hashes: bool = True,
     ) -> "BayesianIrtRouter":
-        enc = json.loads(Path(encoder_path).read_text(encoding="utf-8"))
-        arms_doc = json.loads(Path(arms_path).read_text(encoding="utf-8")) if arms_path else {}
+        enc_p = Path(encoder_path)
+        arms_p = Path(arms_path) if arms_path else None
+        enc_bytes = enc_p.read_bytes()
+        arms_bytes = arms_p.read_bytes() if arms_p else None
+        cfg_p = Path(config_path) if config_path is not None else enc_p.with_name("config.json")
+        cfg_doc = json.loads(cfg_p.read_text(encoding="utf-8")) if cfg_p.exists() else None
+        if verify_hashes and isinstance(cfg_doc, dict):
+            hashes = cfg_doc.get("contentHashes") or {}
+            exp_enc = hashes.get("encoderSha256")
+            if isinstance(exp_enc, str) and exp_enc and enc_p.parent.resolve() == cfg_p.parent.resolve():
+                act_enc = hashlib.sha256(enc_bytes).hexdigest()
+                if act_enc != exp_enc:
+                    raise ValueError(f"router-encoder.json SHA-256 mismatch: expected {exp_enc}, got {act_enc}")
+            exp_arms = hashes.get("armsSha256")
+            if arms_p and arms_bytes is not None and isinstance(exp_arms, str) and exp_arms and arms_p.parent.resolve() == cfg_p.parent.resolve():
+                act_arms = hashlib.sha256(arms_bytes).hexdigest()
+                if act_arms != exp_arms:
+                    raise ValueError(f"router-arms.json SHA-256 mismatch: expected {exp_arms}, got {act_arms}")
+        enc = json.loads(enc_bytes.decode("utf-8"))
+        arms_doc = json.loads(arms_bytes.decode("utf-8")) if arms_bytes is not None else {}
         dims = enc["dimensions"]
         sf = enc["silentFlaw"]
         prices = enc.get("referencePrices")
-        if prices is None:
-            cfg_p = Path(config_path) if config_path is not None else Path(encoder_path).with_name("config.json")
-            if cfg_p.exists():
-                prices = json.loads(cfg_p.read_text(encoding="utf-8")).get("referencePrices")
+        if prices is None and isinstance(cfg_doc, dict):
+            prices = cfg_doc.get("referencePrices")
         return cls(
             dims=dims,
             axes=enc["axes"],
@@ -885,11 +910,11 @@ class BayesianIrtRouter:
         max_silent_ucb: float | None = None,
         min_clean_lcb: float | None = None,
         allow_cascade: bool = True,
-        has_verifier: bool | None = None,
+        has_verifier: bool = False,
         verifier_strength: float | None = None,
         beta_lcb: float = 1.75,
     ) -> dict[str, Any]:
-        """Unified cost/risk-aware routing shared with Pi: direct arm, verified cascade (vs >= 0.8), or fail-closed abstain."""
+        """Unified cost/risk-aware routing shared with Pi: direct arm, verified cascade (has_verifier=True), or fail-closed abstain."""
         if not isinstance(brief, str):
             raise TypeError("brief must be a str")
         lam_c = float(self.policy_defaults.get("lambdaCost", 0.10)) if lambda_cost is None else lambda_cost
@@ -899,14 +924,7 @@ class BayesianIrtRouter:
             max_silent_ucb = _check_finite("max_silent_ucb", max_silent_ucb, unit_interval=True)
         if min_clean_lcb is not None:
             min_clean_lcb = _check_finite("min_clean_lcb", min_clean_lcb, unit_interval=True)
-        if verifier_strength is not None:
-            vs_in = verifier_strength
-        elif has_verifier is True:
-            vs_in = 1.0
-        elif has_verifier is False:
-            vs_in = 0.0
-        else:
-            vs_in = 0.65
+        vs_in = 0.65 if verifier_strength is None else verifier_strength
         vs = _check_finite("verifier_strength", vs_in, unit_interval=True)
         ht = (vs >= 0.5) if has_tests is None else bool(has_tests)
 
@@ -942,15 +960,13 @@ class BayesianIrtRouter:
         if not keys:
             return result("abstain", "no_candidate_arms", difficulty=diff, phi=phi, axes_dict=axes_dict)
 
-        esc_rate = float(self.policy_defaults.get("verifierEscapeRate", 0.03))
         cands = []
         for k in keys:
             row = self._score_full(phi, diff, k, vs, beta)
             row["estCost"] = self.estimate_cost(k, costs)
             row["utility"] = row["pPred"] - lam_c * row["estCost"]
             vetoes = []
-            eff_silent_ucb = (esc_rate * row["pSilentUcb"]) if vs >= 0.8 else row["pSilentUcb"]
-            if max_silent_ucb is not None and eff_silent_ucb > max_silent_ucb:
+            if max_silent_ucb is not None and row["pSilentUcb"] > max_silent_ucb:
                 vetoes.append("max_silent_ucb")
             if min_clean_lcb is not None and row["pLcb"] < min_clean_lcb:
                 vetoes.append("min_clean_lcb")
@@ -972,13 +988,13 @@ class BayesianIrtRouter:
             if _better_order(c["arm"], c["utility"], best["arm"], best["utility"]):
                 best = c
         decision, reason, cascade = "direct", "best_direct_utility", None
-        if allow_cascade and vs >= 0.8 and has_verifier is not False:
+        if allow_cascade and has_verifier:
             r_same = float(self.policy_defaults.get("cascadeLatentCorrSameLab", 0.72))
             r_cross = float(self.policy_defaults.get("cascadeLatentCorrCrossLab", 0.66))
             fail_mult = float(self.policy_defaults.get("cascadeFailCostMult", 1.20))
             best_u = best["utility"]
             best_pair_key = ""
-            for c1 in ok:
+            for c1 in cands:
                 for c2 in ok:
                     if c1 is c2 or c1["estCost"] >= c2["estCost"] * 0.85 or c2["pPred"] < c1["pPred"]:
                         continue

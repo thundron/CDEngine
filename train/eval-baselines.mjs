@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Leak-free baseline & modeling evaluation harness for CDE-Cortex-1 (r3.4) on 4 public pools.
+// Leak-free baseline & modeling evaluation harness for CDE-Cortex-1 (r3.5) on 4 public pools.
 //
 // Pools (all from `.cache/`, brief hashing via packs/coding-agent-v1/router-core.wasm):
 //   A  rebench_py_2026_spring  Python, real USD bills, swelike-py scaffold          temporal holdout 2026-05  + 5-fold repo CV
@@ -15,7 +15,8 @@
 //     2026 that lack task_month metadata (longtail Nov 2026, lhtb Aug 2026). Lockbox encoders drop every task with
 //     fold===4 (repo disjoint). Dev encoders drop fold===vf and fold===4.
 //   * Operating points (lambda) are pre-declared from train/dev tasks ONLY: 0.10 / train-mean-arm-cost (rounded to 2 sf)
-//     for benchmark-scale tables, PLUS exact shipped `route()` defaults (`lambda=0.15` + static `config.json` prices).
+//     for benchmark-scale tables, PLUS exact shipped `route()` defaults (`lambda=0.10` + static `config.json` prices)
+//     and Pi's exact shipped RISK_PROFILES policy (`pi_shipped`: betaLcb + silentCap + cleanFloor vetoes + safestFallback).
 //   * The "budget-matched" row picks lambda from a grid to match the fixed-cascade's realized test COST only.
 //
 // Usage: node train/eval-baselines.mjs [--json-out results.json] [--boot 2000]
@@ -46,11 +47,29 @@ const MIN_VAR = 0.001;
 const MAX_VAR = 4.0;
 const SQRT2PI = Math.sqrt(2 * Math.PI);
 const PRIOR_ALPHA_VAR = 1.50;
-// r3.4 shipped priors (matching src/export.zig & src/train.zig: language axes tightened to 0.03)
+// r3.5 shipped priors (matching src/export.zig & src/train.zig: language axes tightened to 0.03)
 const PRIOR_AXIS_VARS_R33 = [
 	0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
 	0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.004, 0.004,
 ];
+const SILENT_AXIS_INDICES = [0, 1, 2, 3, 5, 6, 7, 14];
+const D_SILENT = 8;
+const SILENT_ALPHA_VAR = 0.85;
+const SILENT_AXIS_VAR = 0.03;
+const PI_RISK_PROFILES = {
+	mechanical: { betaLcb: 1.0, silentCap: 0.70, cleanFloor: 0.20 },
+	explore: { betaLcb: 1.25, silentCap: 0.70, cleanFloor: 0.20 },
+	routine: { betaLcb: 1.25, silentCap: 0.65, cleanFloor: 0.25 },
+	core: { betaLcb: 1.65, silentCap: 0.60, cleanFloor: 0.30 },
+	high_stakes: { betaLcb: 2.0, silentCap: 0.55, cleanFloor: 0.35 },
+};
+function classifyPiRisk(raw32) {
+	if (raw32[0] >= 0.5) return raw32[14] >= 0.5 ? PI_RISK_PROFILES.mechanical : PI_RISK_PROFILES.explore;
+	if (raw32[9] >= 0.5 || raw32[12] >= 0.5 || (raw32[2] >= 0.5 && raw32[3] < 0.4)) return PI_RISK_PROFILES.high_stakes;
+	if (raw32[10] >= 0.5 || raw32[11] >= 0.5) return PI_RISK_PROFILES.core;
+	if (raw32[14] >= 0.5 && raw32[3] >= 0.4) return PI_RISK_PROFILES.mechanical;
+	return PI_RISK_PROFILES.routine;
+}
 // Ablation comparison: old unshrunk language prior (0.12)
 const PRIOR_AXIS_VARS_OLD12 = [
 	0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
@@ -248,16 +267,19 @@ function fitArmMapBatch(observations, priorMean, priorCov, minVar = MIN_VAR, max
 	for (let r = 0; r < d1; r++) { const di = upperIdx(d1, r, r); cov[di] = Math.min(maxVar, Math.max(minVar, cov[di])); }
 	return { mean: Array.from(theta), cov: Array.from(cov) };
 }
-function scoreArmLocal(phi, diff, mean, cov) {
+function scoreArmStats(phi, diff, mean, cov) {
 	const d1 = mean.length;
 	let z = mean[0] - diff; for (let i = 0; i < phi.length; i++) z += phi[i] * mean[i + 1];
 	let q = cov[0]; for (let i = 0; i < phi.length; i++) q += 2 * phi[i] * cov[i + 1];
 	let idx = d1; for (let r = 0; r < phi.length; r++) { const pr = phi[r]; q += pr * pr * cov[idx++]; for (let c = r + 1; c < phi.length; c++) q += 2 * pr * phi[c] * cov[idx++]; }
 	const v = Math.max(0, q);
-	return sigmoid(z / Math.sqrt(1 + (Math.PI / 8) * v));
+	return { pPred: sigmoid(z / Math.sqrt(1 + (Math.PI / 8) * v)), z, s: Math.sqrt(v) };
+}
+function scoreArmLocal(phi, diff, mean, cov) {
+	return scoreArmStats(phi, diff, mean, cov).pPred;
 }
 
-// ── Canonical r3.4 32-feature extractor (bit-exact with src/export.zig, src/train.zig & reference_loader.py) ──
+// ── Canonical r3.5 32-feature extractor (bit-exact with src/export.zig, src/train.zig & reference_loader.py) ──
 const KW_UNSAFE = ["unsafe", "ffi", 'extern "c"', "raw pointer", "transmute", "allocator", "mmap", "lifetime", "lifetimes", "borrow checker", "segfault", "use-after-free", "buffer", "overflow", "memory", "pointer", "pointers"].map((s) => Buffer.from(s, "ascii"));
 const KW_CONC = ["mutex", "atomic", "atomics", "lock-free", "deadlock", "deadlocks", "race", "race condition", "data race", "async", "await", "concurrent", "concurrency", "semaphore", "thread", "threads", "signal", "timeout", "timeouts", "parallel"].map((s) => Buffer.from(s, "ascii"));
 const KW_GPU = ["wgsl", "cuda", "spir-v", "shader", "shaders", "kernel", "kernels", "simd", "avx", "fft", "matrix", "tensor", "tensors", "algorithm", "algorithms", "complexity", "optimize", "optimization"].map((s) => Buffer.from(s, "ascii"));
@@ -385,7 +407,7 @@ function readJsonl(filePath) {
 	return readFileSync(filePath, "utf8").trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 }
 
-// ── data loading (briefs hashed ONCE via r3.4 WASM; encoders re-trained per split) ──
+// ── data loading (briefs hashed ONCE via r3.5 WASM; encoders re-trained per split) ──
 function loadAll(wasm) {
 	const suites = [
 		{ name: "swebench", tf: "swebench-tasks.jsonl", of: "swebench-outcomes.jsonl" },
@@ -424,7 +446,8 @@ function loadAll(wasm) {
 			let ai = armMap.get(armKey);
 			if (ai === undefined) { ai = arms.length; arms.push({ key: armKey, lab, model: row.model_id, scaffold: scaf }); armMap.set(armKey, ai); }
 			if (!scafMap.has(scaf)) scafMap.set(scaf, scafMap.size);
-			obs.push({ ti, ai, si: scafMap.get(scaf), y: row.resolved ? 1 : 0, cost: row.cost_usd || 0, tin: row.input_tokens || 0, tcache: row.cached_input_tokens || 0, tout: row.output_tokens || 0 });
+			const outcome = row.outcome || (row.resolved ? "clean_pass" : "failed_attempt");
+			obs.push({ ti, ai, si: scafMap.get(scaf), y: row.resolved ? 1 : 0, outcome, cost: row.cost_usd || 0, tin: row.input_tokens || 0, tcache: row.cached_input_tokens || 0, tout: row.output_tokens || 0 });
 		}
 	}
 	const taskArmCnt = new Map();
@@ -433,7 +456,7 @@ function loadAll(wasm) {
 	return { tasks, arms, obs, scafCount: scafMap.size, nFam: splitToFam.size };
 }
 
-// Encoder (r3.4 difficulty b(x) + phi(x); matches src/export.zig & src/train.zig: wBS L2 = 8.0)
+// Encoder (r3.5 difficulty b(x) + phi(x) + leak-free 3-class silent-flaw head; matches src/export.zig & src/train.zig)
 function trainEncoder(ctx, excluded) {
 	const { tasks, arms, obs } = ctx;
 	const trMask = tasks.map((_, i) => !excluded[i]);
@@ -524,7 +547,7 @@ function trainEncoder(ctx, excluded) {
 		const off = k * N_BUCKETS; let mv = 0; for (let i = 0; i < N_BUCKETS; i++) mv = Math.max(mv, Math.abs(wPhiText[off + i]));
 		if (mv > 1e-9) { phiScales[k] = mv / 127; for (let i = 0; i < N_BUCKETS; i++) wPTI8[off + i] = Math.round(clamp(wPhiText[off + i] / phiScales[k], -127, 127)); }
 	}
-	return tasks.map((t, ti) => {
+	const encoded = tasks.map((t, ti) => {
 		const xs = xStd[ti], sp = t.sparse, phi = new Float64Array(D);
 		for (let k = 0; k < D; k++) {
 			let acc = 0; for (let j = 0; j < N_STRUCT; j++) acc += wPhiStruct[k * N_STRUCT + j] * xs[j];
@@ -533,8 +556,44 @@ function trainEncoder(ctx, excluded) {
 		}
 		let b = bBias; for (let j = 0; j < N_STRUCT; j++) b += wBS[j] * xs[j];
 		if (bScale) { let ta = 0; for (let s = 0; s < sp.idx.length; s++) ta += sp.val[s] * wBTI8[sp.idx[s]]; b += bScale * ta; }
-		return { phi: Array.from(phi), diff: clamp(b, -6, 6) };
+		const sfPhi = SILENT_AXIS_INDICES.map((idx) => phi[idx]);
+		return { phi: Array.from(phi), sfPhi, diff: clamp(b, -6, 6), sfDiff: 0 };
 	});
+	// Fit leak-free silent-flaw head strictly on non-excluded 3-class failure rows (matches src/export.zig)
+	let sfBias = 0, mSfB = 0, vSfB = 0;
+	const sfW = new Float64Array(D_SILENT), mSfW = new Float64Array(D_SILENT), vSfW = new Float64Array(D_SILENT);
+	const sfA = new Float64Array(arms.length), mSfA = new Float64Array(arms.length), vSfA = new Float64Array(arms.length);
+	const sfSc = new Float64Array(nScaf), mSfSc = new Float64Array(nScaf), vSfSc = new Float64Array(nScaf);
+	const sfFm = new Float64Array(nFam), mSfFm = new Float64Array(nFam), vSfFm = new Float64Array(nFam);
+	const sfObs = trObs.filter((o) => o.outcome === "silent_flaw" || o.outcome === "honest_fail");
+	if (sfObs.length > 0) {
+		for (let ep = 1; ep <= 80; ep++) {
+			const lr = 0.05 / (1 + 0.01 * ep);
+			let gB = 0;
+			const gW = new Float64Array(D_SILENT), gA2 = new Float64Array(arms.length), gS2 = new Float64Array(nScaf), gF2 = new Float64Array(nFam);
+			for (let i = 0; i < sfObs.length; i++) {
+				const o = sfObs[i], fi = tasks[o.ti].famIdx, sp = encoded[o.ti].sfPhi;
+				let z = sfA[o.ai] + sfSc[o.si] + sfFm[fi] + sfBias;
+				for (let k = 0; k < D_SILENT; k++) z += sfW[k] * sp[k];
+				const r = o.invRuns * (sigmoid(z) - (o.outcome === "silent_flaw" ? 1 : 0));
+				gB += r; gA2[o.ai] += r; gS2[o.si] += r; gF2[fi] += r;
+				for (let k = 0; k < D_SILENT; k++) gW[k] += r * sp[k];
+			}
+			const b1 = 0.9, b2 = 0.999, eps = 1e-8, c1 = 1 - Math.pow(b1, ep), c2 = 1 - Math.pow(b2, ep);
+			mSfB = b1 * mSfB + (1 - b1) * gB; vSfB = b2 * vSfB + (1 - b2) * gB * gB; sfBias -= lr * (mSfB / c1) / (Math.sqrt(vSfB / c2) + eps);
+			adamStep(sfW, gW, mSfW, vSfW, lr, 2.0, ep, 0, D_SILENT);
+			adamStep(sfA, gA2, mSfA, vSfA, lr * 1.5, 1.0, ep, 0, arms.length);
+			adamStep(sfSc, gS2, mSfSc, vSfSc, lr * 1.2, 1.0, ep, 0, nScaf);
+			adamStep(sfFm, gF2, mSfFm, vSfFm, lr * 1.2, 0.5, ep, 0, nFam);
+			let ma = 0; for (let a = 0; a < arms.length; a++) ma += sfA[a]; ma /= arms.length; for (let a = 0; a < arms.length; a++) sfA[a] -= ma; sfBias += ma;
+		}
+	}
+	for (let ti = 0; ti < encoded.length; ti++) {
+		let d = -sfBias;
+		for (let k = 0; k < D_SILENT; k++) d -= sfW[k] * encoded[ti].sfPhi[k];
+		encoded[ti].sfDiff = d;
+	}
+	return encoded;
 }
 
 const encCache = new Map();
@@ -583,17 +642,20 @@ function buildPool(ctx, spec) {
 	const complete = ids.filter((ti) => poolArms.every((_, a) => cell.has(ti * 1000 + a)));
 	const nT = complete.length, nA = nA0;
 	const P = new Float64Array(nT * nA), CU = new Float64Array(nT * nA).fill(NaN);
+	const SF_Y = new Float64Array(nT * nA).fill(NaN);
 	let missingCount = 0;
 	for (let l = 0; l < nT; l++) for (let a = 0; a < nA; a++) {
 		const runs = cell.get(complete[l] * 1000 + a);
 		P[l * nA + a] = runs.reduce((s, r) => s + r.y, 0) / runs.length;
-		let cs = 0, cn = 0;
+		let cs = 0, cn = 0, sfSum = 0, sfCnt = 0;
 		for (const r of runs) {
 			const c = spec.costKind === "tokens" ? (r.tin > 0 ? tokenCostUsd(arms[poolArms[a]].model, r.tin, r.tcache, r.tout) : -1) : r.cost;
 			if (c >= 0) { cs += c; cn++; }
+			if (r.outcome === "silent_flaw" || r.outcome === "honest_fail") { sfSum += r.outcome === "silent_flaw" ? 1 : 0; sfCnt++; }
 		}
 		if (cn > 0) CU[l * nA + a] = cs / cn;
 		else missingCount++;
+		if (sfCnt > 0) SF_Y[l * nA + a] = sfSum / sfCnt;
 	}
 	const armInfo = poolArms.map((ai) => ({
 		ai, lab: arms[ai].lab, model: arms[ai].model, key: arms[ai].key,
@@ -621,7 +683,7 @@ function buildPool(ctx, spec) {
 		for (let l = 0; l < nT; l++) for (let a = 0; a < nA; a++) CS[l * nA + a] = armInfo[a].frontier ? 1 : 0;
 		modes.push({ key: "share", kind: "share", label: `${spec.frontierModel} call share (zero price assumptions)`, lam: 0.15, C: CS });
 	}
-	const pool = { key: spec.key, name: spec.name, L: complete, nT, nA, arms: armInfo, configCost, P, modes, Rprior, spec, trainMeanArmCost, missingCount };
+	const pool = { key: spec.key, name: spec.name, L: complete, nT, nA, arms: armInfo, configCost, P, SF_Y, modes, Rprior, spec, trainMeanArmCost, missingCount };
 	pool.splits = spec.makeSplits(pool, tasks);
 	return pool;
 }
@@ -701,6 +763,8 @@ function scorePartition(pool, part, tasks) {
 	const enc = getEncoder(pool.ctx, part.encKey);
 	const nA = pool.nA, nTest = part.test.length;
 	const pPred = {};
+	const cleanZ = new Float64Array(nTest * nA), cleanS = new Float64Array(nTest * nA);
+	const sfZ = new Float64Array(nTest * nA), sfS = new Float64Array(nTest * nA);
 	for (const cfg of CFGS) {
 		const axis = cfg === "r33" ? PRIOR_AXIS_VARS_R33 : PRIOR_AXIS_VARS_OLD12;
 		const pm = new Float64Array(D + 1), pc = makePriorCov(D, PRIOR_ALPHA_VAR, axis);
@@ -710,10 +774,29 @@ function scorePartition(pool, part, tasks) {
 			const post = fitArmMapBatch(o, pm, pc);
 			for (let t = 0; t < nTest; t++) {
 				const ti = pool.L[part.test[t]];
-				out[t * nA + a] = scoreArmLocal(enc[ti].phi, enc[ti].diff, post.mean, post.cov);
+				const st = scoreArmStats(enc[ti].phi, enc[ti].diff, post.mean, post.cov);
+				out[t * nA + a] = st.pPred;
+				if (cfg === "r33") { cleanZ[t * nA + a] = st.z; cleanS[t * nA + a] = st.s; }
 			}
 		}
 		pPred[cfg] = out;
+	}
+	{ // train-only silent-flaw posteriors for Pi shipped policy evaluation
+		const pmSf = new Float64Array(D_SILENT + 1), pcSf = makePriorCov(D_SILENT, SILENT_ALPHA_VAR, SILENT_AXIS_VAR);
+		for (let a = 0; a < nA; a++) {
+			const o = [];
+			for (const l of part.train) {
+				const sy = pool.SF_Y[l * nA + a];
+				if (Number.isFinite(sy)) o.push({ phi: enc[pool.L[l]].sfPhi, difficulty: enc[pool.L[l]].sfDiff, y: sy, weight: 1 });
+			}
+			const post = o.length > 0 ? fitArmMapBatch(o, pmSf, pcSf) : { mean: Array.from(pmSf), cov: Array.from(pcSf) };
+			for (let t = 0; t < nTest; t++) {
+				const ti = pool.L[part.test[t]];
+				const st = scoreArmStats(enc[ti].sfPhi, enc[ti].sfDiff, post.mean, post.cov);
+				sfZ[t * nA + a] = st.z;
+				sfS[t * nA + a] = st.s;
+			}
+		}
 	}
 	{ // arm-only: zero task features, zero difficulty
 		const out = new Float64Array(nTest * nA);
@@ -754,7 +837,7 @@ function scorePartition(pool, part, tasks) {
 		}
 		costTask[mode.key] = eff;
 	}
-	part.scores = { pPred, learnedR, costMean, costTask };
+	part.scores = { pPred, cleanZ, cleanS, sfZ, sfS, learnedR, costMean, costTask };
 }
 
 // ── routing / baselines ──
@@ -787,6 +870,53 @@ function realize(P, C, cm, l, nA, a, b, recall) {
 	if (b < 0) return [pa, ca];
 	const cb = cellCost(C, cm, l, nA, b);
 	return [pa + (1 - pa) * recall * P[l * nA + b], ca + (1 - pa) * recall * cb];
+}
+function evalPiShipped(split, pool, mode, lam, recall, tasks) {
+	const nA = pool.nA, pass = [], cost = [];
+	let abstained = 0, cascaded = 0;
+	for (const part of split.partitions) {
+		const sc = part.scores, pp = sc.pPred.r33, cm = sc.costMean[mode.key];
+		const R = pool.Rprior;
+		for (let t = 0; t < part.test.length; t++) {
+			const l = part.test[t], ti = pool.L[l], po = t * nA;
+			const risk = classifyPiRisk(tasks[ti].raw);
+			const elig = new Uint8Array(nA), pLcb = new Float64Array(nA);
+			let bestA = -1, bestU = -1e18, safeA = 0, safeLcb = -1;
+			for (let a = 0; a < nA; a++) {
+				const lcb = sigmoid(sc.cleanZ[po + a] - risk.betaLcb * sc.cleanS[po + a]);
+				const sfUcb = (1 - lcb) * sigmoid(sc.sfZ[po + a] + risk.betaLcb * sc.sfS[po + a]);
+				pLcb[a] = lcb;
+				if (lcb > safeLcb) { safeLcb = lcb; safeA = a; }
+				if (sfUcb <= risk.silentCap && lcb >= risk.cleanFloor) {
+					elig[a] = 1;
+					const u = pp[po + a] - lam * pool.configCost[a];
+					if (u > bestU) { bestU = u; bestA = a; }
+				}
+			}
+			let pickA = safeA, pickB = -1;
+			if (bestA < 0) {
+				abstained++;
+			} else {
+				pickA = bestA;
+				let bCU = bestU;
+				for (let a = 0; a < nA; a++) {
+					const ea = pool.configCost[a], pa = pp[po + a];
+					for (let b = 0; b < nA; b++) {
+						if (a === b || !elig[b]) continue;
+						const eb = pool.configCost[b], pb = pp[po + b];
+						if (ea >= eb * 0.85 || pb < pa) continue;
+						const pBoth = pa + (1 - pa) * condCascadePassProb(pa, pb, R[a * nA + b]);
+						const u = pBoth - lam * (ea + (1 - pa) * FAIL_COST_MULT * eb);
+						if (u > bCU) { bCU = u; pickA = a; pickB = b; }
+					}
+				}
+				if (pickB >= 0) cascaded++;
+			}
+			const [p, c] = realize(pool.P, mode.C, cm, l, nA, pickA, pickB, recall);
+			pass.push(p); cost.push(c);
+		}
+	}
+	return { pass: Float64Array.from(pass), cost: Float64Array.from(cost), abstainRate: abstained / Math.max(1, pass.length), cascadeRate: cascaded / Math.max(1, pass.length) };
 }
 function evalRouter(split, pool, mode, spec, lam, recall) {
 	const nA = pool.nA, pass = [], cost = [];
@@ -939,10 +1069,11 @@ const LABELS_USD = {
 	arm: "Arm-Only Router (OOF)",
 	fixed_oof: "Fixed Cascade (OOF best train pair)",
 	fixed_oracle: "Fixed Cascade (in-sample oracle pair; UPPER BOUND)",
-	r33: "CDE-Cortex-1 (r3.4 shipped, train-mean costs)",
-	r33_direct: "CDE-Cortex-1 (r3.4, 1-AI only)",
-	r33_m: "CDE-Cortex-1 r3.4 @ budget matched to Fixed OOF",
-	r33_def: `CDE-Cortex-1 (r3.4 route() defaults: lam=${DEF_LAMBDA}, config prices)`,
+	r33: "CDE-Cortex-1 (r3.5 shipped, train-mean costs)",
+	r33_direct: "CDE-Cortex-1 (r3.5, 1-AI only)",
+	r33_m: "CDE-Cortex-1 r3.5 @ budget matched to Fixed OOF",
+	r33_def: `CDE-Cortex-1 (r3.5 route() defaults: lam=${DEF_LAMBDA}, config prices)`,
+	pi_shipped: `Pi shipped policy (RISK_PROFILES vetoes + safestFallback, lam=${DEF_LAMBDA}, config prices)`,
 	abl_old12: "  abl: old lang prior 0.12 & mult=1.0",
 	abl_cost: "  abl: + per-task cost Ridge (eff len)",
 	abl_r: "  abl: + learned pairwise r_ab (m=25)",
@@ -955,9 +1086,9 @@ const LABELS_SHARE = {
 	arm: "Arm-Only Router (OOF)",
 	fixed_oof: "Fixed Cascade (OOF best train pair)",
 	fixed_oracle: "Fixed Cascade (in-sample oracle pair; UPPER BOUND)",
-	r33: "CDE-Cortex-1 (r3.4 shipped)",
-	r33_direct: "CDE-Cortex-1 (r3.4, 1-AI only)",
-	r33_m: "CDE-Cortex-1 r3.4 @ budget matched to Fixed OOF",
+	r33: "CDE-Cortex-1 (r3.5 shipped)",
+	r33_direct: "CDE-Cortex-1 (r3.5, 1-AI only)",
+	r33_m: "CDE-Cortex-1 r3.5 @ budget matched to Fixed OOF",
 	abl_old12: "  abl: old lang prior 0.12 & mult=1.0",
 	abl_r: "  abl: + learned pairwise r_ab (m=25)",
 	oracle1: "Per-task Oracle (1-AI, hindsight)",
@@ -977,6 +1108,9 @@ function runTable(pool, split, mode) {
 	if (isUsd) {
 		vecs.abl_cost = evalRouter(split, pool, mode, METHODS.abl_cost, lam, 1);
 		vecs.r33_def = evalRouter(split, pool, mode, METHODS.r33_def, DEF_LAMBDA, 1);
+		const piSh = evalPiShipped(split, pool, mode, DEF_LAMBDA, 1, pool.ctx.tasks);
+		vecs.pi_shipped = piSh;
+		info.piShipped = { abstainRate: piSh.abstainRate, cascadeRate: piSh.cascadeRate };
 		vecs.arm_def = evalRouter(split, pool, mode, METHODS.arm_def, DEF_LAMBDA, 1);
 		const fxd = evalFixedPair(split, pool, mode, DEF_LAMBDA, 1, false);
 		vecs.fixed_def = fxd;
@@ -1021,15 +1155,17 @@ function runTable(pool, split, mode) {
 	};
 	const rows = {}; for (const k of Object.keys(LABELS)) rows[k] = ci(k);
 	const compSpecs = [
-		["r33", "fixed_oof", "CDE r3.4 vs Fixed Cascade (OOF) @ same lambda", lam],
-		["r33_m", "fixed_oof", "CDE r3.4 vs Fixed Cascade (OOF) @ MATCHED budget", lam],
-		["r33", "arm", "CDE r3.4 vs Arm-Only Router (OOF)", lam],
-		["r33", "best_single", "CDE r3.4 vs Best Single Model (OOF)", lam],
-		["r33", "abl_old12", "CDE r3.4 vs Old Prior (0.12, mult=1.0)", lam],
+		["r33", "fixed_oof", "CDE r3.5 vs Fixed Cascade (OOF) @ same lambda", lam],
+		["r33_m", "fixed_oof", "CDE r3.5 vs Fixed Cascade (OOF) @ MATCHED budget", lam],
+		["r33", "arm", "CDE r3.5 vs Arm-Only Router (OOF)", lam],
+		["r33", "best_single", "CDE r3.5 vs Best Single Model (OOF)", lam],
+		["r33", "abl_old12", "CDE r3.5 vs Old Prior (0.12, mult=1.0)", lam],
 	];
 	if (isUsd) {
-		compSpecs.push(["r33_def", "fixed_def", `CDE r3.4 route() defaults vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
-		compSpecs.push(["r33_def", "arm_def", `CDE r3.4 route() defaults vs Arm-Only (@ lam=${DEF_LAMBDA}, config prices)`, DEF_LAMBDA]);
+		compSpecs.push(["r33_def", "fixed_def", `CDE r3.5 route() defaults vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["r33_def", "arm_def", `CDE r3.5 route() defaults vs Arm-Only (@ lam=${DEF_LAMBDA}, config prices)`, DEF_LAMBDA]);
+		compSpecs.push(["pi_shipped", "fixed_def", `Pi shipped policy vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["pi_shipped", "r33_def", `Pi shipped policy vs CDE r3.5 route() defaults (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
 	}
 	const comps = compSpecs.map(([a, b, label, ul]) => ({ label, a, b, ...diff(a, b, ul) }));
 	const sensRows = RECALLS.map((rc) => {
@@ -1049,7 +1185,10 @@ function printTable(T, mode) {
 	if (T.info.fixedDefPairs) {
 		console.log(`Fixed pairs chosen on train @ shipped lam=${DEF_LAMBDA}: ${[...new Set(T.info.fixedDefPairs)].join("; ")}`);
 	}
-	console.log(`Budget matching (cost only; lambda grid 2^(-4..4) x base, closest realized cost): target ${fmtCost(mode, T.info.matchedLam.target)}, lambda r3.4=${T.info.matchedLam.r33.toPrecision(3)}${T.info.matchedLam.target < 1e-9 ? " (target is 0 => the best fixed pair never calls the frontier model)" : ""}`);
+	if (T.info.piShipped) {
+		console.log(`Pi shipped policy rates: ${(100 * T.info.piShipped.abstainRate).toFixed(1)}% abstained->safestFallback, ${(100 * T.info.piShipped.cascadeRate).toFixed(1)}% cascaded`);
+	}
+	console.log(`Budget matching (cost only; lambda grid 2^(-4..4) x base, closest realized cost): target ${fmtCost(mode, T.info.matchedLam.target)}, lambda r3.5=${T.info.matchedLam.r33.toPrecision(3)}${T.info.matchedLam.target < 1e-9 ? " (target is 0 => the best fixed pair never calls the frontier model)" : ""}`);
 	console.log("\n| Method | Pass % [95% CI] | Cost [95% CI] | Utility |");
 	console.log("|---|---|---|---|");
 	for (const k of Object.keys(T.labels)) {
@@ -1068,7 +1207,7 @@ function printTable(T, mode) {
 function printSens(T, mode) {
 	console.log(`\n#### Imperfect-verifier sensitivity: ${T.poolKey} | ${T.split} | cost = ${T.modeLabel} | n=${T.n}`);
 	console.log("(Router decisions unchanged; with prob 1-recall a Stage-1 failure goes undetected, is accepted as a silent flaw, and does NOT escalate.)");
-	console.log("| Recall | Fixed OOF pass / cost | Arm-Only pass / cost | CDE r3.4 pass / cost | r3.4 - Fixed dPass pts [CI] p |");
+	console.log("| Recall | Fixed OOF pass / cost | Arm-Only pass / cost | CDE r3.5 pass / cost | r3.5 - Fixed dPass pts [CI] p |");
 	console.log("|---|---|---|---|---|");
 	for (const r of T.sensRows) {
 		const c = (m) => `${f1(r[m].pass)}% / ${fmtCost(mode, r[m].cost)}`;
@@ -1076,13 +1215,13 @@ function printSens(T, mode) {
 		console.log(`| ${(100 * r.recall).toFixed(0)}% | ${c("fixed_oof")} | ${c("arm")} | ${c("r33")} | ${sgn(100 * d.est)} [${sgn(100 * d.lo)}, ${sgn(100 * d.hi)}] p=${d.p.toFixed(3)} |`);
 	}
 	const r100 = T.sensRows[0].r33.pass, r70 = T.sensRows[T.sensRows.length - 1].r33.pass;
-	console.log(`Slope (r3.4): ${((100 * (r100 - r70)) / 3).toFixed(2)} pts lost per 10% recall drop.`);
+	console.log(`Slope (r3.5): ${((100 * (r100 - r70)) / 3).toFixed(2)} pts lost per 10% recall drop.`);
 }
 
 // ── main ──
 function main() {
 	const wasm = loadWasm();
-	process.stderr.write("Loading data & hashing briefs once via r3.4 router-core.wasm...\n");
+	process.stderr.write("Loading data & hashing briefs once via r3.5 router-core.wasm...\n");
 	const ctx = loadAll(wasm);
 	const { tasks } = ctx;
 
@@ -1124,7 +1263,7 @@ function main() {
 	];
 	const pools = poolSpecs.map((s) => { const p = buildPool({ ...ctx }, { ...s }); p.ctx = ctx; return p; });
 
-	console.log("# CDE-Cortex-1 (r3.4) baseline & modeling evaluation (leak-free)\n");
+	console.log("# CDE-Cortex-1 (r3.5) baseline & modeling evaluation (leak-free)\n");
 	console.log(`Policy defaults from config.json: lambdaCost=${DEF_LAMBDA}, r_same=${R_SAME}, r_cross=${R_CROSS}, cascadeFailCostMult=${FAIL_COST_MULT}.`);
 	console.log(`Token price table (ASSUMED public list prices, USD per 1M tokens; dated ${PRICE_DATE}; analyst assumptions, not invoices):`);
 	console.log("| model | in | cached in | out |\n|---|---|---|---|");
@@ -1140,7 +1279,7 @@ function main() {
 
 	// ── Log-loss check on dev folds 0-3 (pools C & D) ──
 	console.log("\n## Dev-fold OOF soft log-loss (pools C & D, folds 0-3 only; lower is better)");
-	console.log("| pool | arm-only | old lang prior (0.12) | r3.4 shipped (lang prior 0.03) |\n|---|---|---|---|");
+	console.log("| pool | arm-only | old lang prior (0.12) | r3.5 shipped (lang prior 0.03) |\n|---|---|---|---|");
 	const ll = { arm: 0, old12: 0, r33: 0 }; let nll = 0;
 	for (const p of pools.filter((q) => q.key === "C" || q.key === "D")) {
 		const dev = p.splits.find((s) => s.key === "dev4"), row = {};

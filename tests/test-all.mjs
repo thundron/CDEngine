@@ -275,12 +275,24 @@ const feat = runPy(
 		"direct = r_st.route(inp['b'], allow_cascade=False)",
 		"direct_nv = r_st.route(inp['b'], has_verifier=False)",
 		"casc = r_st.route(inp['b'], has_verifier=True, candidate_arms=ARMS, costs={ARMS[0]: 0.01, ARMS[1]: 2.0})",
+		"hv_vs = r_st.route(inp['b'], has_verifier=True)['verifier_strength']",
 		"veto = r_st.route(inp['b'], max_silent_ucb=1e-9)",
+		"veto_hv = r_st.route(inp['b'], has_verifier=True, verifier_strength=1.0, candidate_arms=ARMS, max_silent_ucb=0.05)",
 		"minlcb = r_st.route(inp['b'], min_clean_lcb=0.9999999)",
 		"js_rt = r_js.route(inp['b'], allow_cascade=False)",
+		"import os, shutil, tempfile",
+		`pack_dir = ${JSON.stringify(packDir)}`,
+		"with tempfile.TemporaryDirectory() as td:",
+		"    for fn in ('config.json', 'model.safetensors'):",
+		"        shutil.copy2(os.path.join(pack_dir, fn), os.path.join(td, fn))",
+		"    p_st = os.path.join(td, 'model.safetensors')",
+		"    raw = bytearray(open(p_st, 'rb').read())",
+		"    raw[-1] ^= 0xFF",
+		"    open(p_st, 'wb').write(raw)",
+		"    tamper_err = raises(lambda: BayesianIrtRouter.from_safetensors(td), ValueError)",
 		"print(json.dumps({'meta': meta, 'metaFp': meta_fp, 'dClean': d_clean, 'dPad': d_pad, 'dAbPad': d_abpad, 'nan': nan, 'inf': inf, 'ninf': ninf, 'nonnum': nonnum, 'shortS': short_s, 'longS': long_s, 'negHuge': neg_huge, 'posHuge': pos_huge, 'unitOob': unit_oob, 'negLog': neg_log, 'untrainedDrift': untrained_drift, 'typ': typ,",
-		" 'badlam': badlam, 'neglam': neglam, 'negbeta': negbeta, 'negcost': negcost, 'badsil': badsil, 'badbkt': badbkt, 'nanRoute': nan_route, 'monoOk': mono_ok, 'empties': empties, 'rank0': rank[0], 'rt': rt, 'direct': direct, 'directNv': direct_nv, 'casc': casc,",
-		" 'veto': veto, 'minlcb': minlcb, 'jsRt': js_rt['selected'], 'jsRtSel': direct['selected']}))",
+		" 'badlam': badlam, 'neglam': neglam, 'negbeta': negbeta, 'negcost': negcost, 'badsil': badsil, 'badbkt': badbkt, 'nanRoute': nan_route, 'monoOk': mono_ok, 'empties': empties, 'rank0': rank[0], 'rt': rt, 'direct': direct, 'directNv': direct_nv, 'casc': casc, 'hvVs': hv_vs,",
+		" 'veto': veto, 'vetoHv': veto_hv, 'minlcb': minlcb, 'jsRt': js_rt['selected'], 'jsRtSel': direct['selected'], 'tamperErr': tamper_err}))",
 	].join("\n"),
 	{ b: brief },
 );
@@ -323,10 +335,13 @@ assert.ok(feat.direct.selected in armsDoc.arms);
 assert.equal(feat.casc.decision, "cascade");
 assert.equal(feat.casc.cascade.stage1, "openai/gpt-5-mini:medium");
 assert.equal(feat.casc.cascade.stage2, "anthropic/claude-opus-4-8:medium");
+assert.equal(feat.hvVs, 0.65, "has_verifier=True without explicit verifier_strength must preserve 0.65 default");
 assert.equal(feat.veto.decision, "abstain");
 assert.equal(feat.veto.selected, null);
 assert.ok(feat.veto.safest_fallback in armsDoc.arms);
 assert.ok(feat.veto.candidates.every((c) => c.vetoes.includes("max_silent_ucb")));
+assert.equal(feat.vetoHv.decision, "abstain", "max_silent_ucb must apply directly to raw pSilentUcb with zero hidden verifier discount");
+assert.match(feat.tamperErr ?? "", /SHA-256 mismatch/, "tampered model.safetensors must fail load-time SHA-256 check");
 assert.equal(feat.minlcb.decision, "abstain");
 assert.equal(feat.jsRt, feat.jsRtSel, "from_files and from_safetensors must route identically");
 const cfgDoc = JSON.parse(readFileSync(join(packDir, "config.json"), "utf8"));

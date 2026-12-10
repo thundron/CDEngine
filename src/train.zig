@@ -1,4 +1,4 @@
-//! Native Zig 0.17.1 zero-leakage evaluator for the exact production `r3.4`
+//! Native Zig 0.17.1 zero-leakage evaluator for the exact production `r3.5`
 //! 16-axis Bayesian MIRT router across ALL 6 public multi-lab coding benchmarks
 //! (2,130 tasks, 58,040 outcomes across 15 providers through Dec 2026):
 //!   1. SWE-bench (Verified + Multilingual, mini-SWE-agent v2)
@@ -145,7 +145,7 @@ fn splitToFamilyIdx(split: []const u8) usize {
     return 7;
 }
 
-/// Exact production `r3.4` 32-feature schema (bit-identical to src/export.zig).
+/// Exact production `r3.5` 32-feature schema (bit-identical to src/export.zig).
 fn effectiveLen(raw: []const u8) usize {
     var total: usize = 0;
     var run1: usize = 0;
@@ -1229,14 +1229,14 @@ pub fn main(init: std.process.Init) !void {
         },
     );
 
-    try out.print("=== CDE-CORTEX-1 r3.4 ZIG 0.17.1 6-BENCHMARK ZERO-LEAKAGE EVALUATOR ===\n", .{});
+    try out.print("=== CDE-CORTEX-1 r3.5 ZIG 0.17.1 6-BENCHMARK ZERO-LEAKAGE EVALUATOR ===\n", .{});
     try out.print("Totals: {d} tasks, {d} arms, {d} outcomes across 6 public benchmarks (through Dec 2026)\n\n", .{
         joint.tasks.len, joint.arms.len, joint.obs.len,
     });
 
-    try out.print("--- 1. Strict 5-Fold Unseen-Repo Generalization (Exact Production 16-Axis r3.4 Schema, Deployed Silent-Flaw) ---\n", .{});
+    try out.print("--- 1. Strict 5-Fold Unseen-Repo Generalization (Exact Production 16-Axis r3.5 Schema, Deployed Silent-Flaw) ---\n", .{});
     try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (Arm-only)", joint, true, false);
-    try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (r3.4 MIRT)", joint, false, dump_cal);
+    try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (r3.5 MIRT)", joint, false, dump_cal);
     try out.print("\n", .{});
 
     // --- 2. 12-Lab Leave-One-Lab-Out Calibration-Bank Onboarding (5-Fold Unseen-Repo Mean) ---
@@ -1253,15 +1253,18 @@ pub fn main(init: std.process.Init) !void {
 
     var err0_sum: f64 = 0.0;
     var beta_rand_sum: f64 = 0.0;
+    var off_rand_sum: f64 = 0.0;
     var irt_rand_sum: f64 = 0.0;
     var beta_easy_sum: f64 = 0.0;
+    var off_easy_sum: f64 = 0.0;
     var irt_easy_sum: f64 = 0.0;
     var beta_hard_sum: f64 = 0.0;
+    var off_hard_sum: f64 = 0.0;
     var irt_hard_sum: f64 = 0.0;
     var auc_text_sum: f64 = 0.0;
     var labs_tested: f64 = 0.0;
 
-    const BankRec = struct { task_idx: usize, y0: f64, mean_y: f64, b_bank: f64, rand_key: u32 };
+    const BankRec = struct { task_idx: usize, y0: f64, mean_y: f64, b_bank: f64, p_other: f64, rand_key: u32 };
 
     for (all_labs) |held_lab| {
         const arm_ys = try arena.alloc(f64, joint.arms.len);
@@ -1269,10 +1272,13 @@ pub fn main(init: std.process.Init) !void {
 
         var lab_err0: f64 = 0.0;
         var lab_beta_rand: f64 = 0.0;
+        var lab_off_rand: f64 = 0.0;
         var lab_irt_rand: f64 = 0.0;
         var lab_beta_easy: f64 = 0.0;
+        var lab_off_easy: f64 = 0.0;
         var lab_irt_easy: f64 = 0.0;
         var lab_beta_hard: f64 = 0.0;
+        var lab_off_hard: f64 = 0.0;
         var lab_irt_hard: f64 = 0.0;
         var lab_auc: f64 = 0.0;
         var lab_trials: f64 = 0.0;
@@ -1318,26 +1324,29 @@ pub fn main(init: std.process.Init) !void {
             const enc = try trainR3Encoder(arena, joint.tasks, train_mask, lolo_tr.items, joint.arms.len, joint.n_scaffolds, false);
             for (joint.tasks, 0..) |*t, ti| task_diffs[ti] = enc.difficultyInt8(t);
 
-            // Train-only calibration-bank empirical difficulties centered per benchmark family (ZERO test info!)
-            var fam_b_sum: [N_FAMILIES]f64 = @splat(0.0);
+            // Train-only Rasch calibration-bank difficulties b_bank[i] = -logit(p_other[i]) (ZERO test info!):
+            // a = 0 means "matches the average of the other 11 labs", eliminating 50%-prior shrinkage bias.
+            var fam_p_sum: [N_FAMILIES]f64 = @splat(0.0);
             var fam_b_cnt: [N_FAMILIES]f64 = @splat(0.0);
             const raw_b = try arena.alloc(f64, joint.tasks.len);
+            const raw_p = try arena.alloc(f64, joint.tasks.len);
             @memset(raw_b, 0.0);
-            for (joint.tasks, 0..) |t, ti| {
-                if (t.fold == vf or t_cnt[ti] <= 0.0) continue;
-                const p = (t_sum[ti] + 1.0) / (t_cnt[ti] + 2.0);
-                raw_b[ti] = -@log(p / (1.0 - p));
-                fam_b_sum[t.family_idx] += raw_b[ti];
-                fam_b_cnt[t.family_idx] += 1.0;
-            }
-            const b_bank = try arena.alloc(f64, joint.tasks.len);
-            @memset(b_bank, 0.0);
+            @memset(raw_p, 0.5);
             var fam_b_dist: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
             for (joint.tasks, 0..) |t, ti| {
                 if (t.fold == vf or t_cnt[ti] <= 0.0) continue;
-                b_bank[ti] = raw_b[ti] - (fam_b_sum[t.family_idx] / @max(1.0, fam_b_cnt[t.family_idx]));
-                try fam_b_dist[t.family_idx].append(arena, b_bank[ti]);
+                const p = (t_sum[ti] + 1.0) / (t_cnt[ti] + 2.0);
+                raw_p[ti] = p;
+                raw_b[ti] = -@log(p / (1.0 - p));
+                fam_p_sum[t.family_idx] += p;
+                fam_b_cnt[t.family_idx] += 1.0;
+                try fam_b_dist[t.family_idx].append(arena, raw_b[ti]);
             }
+            var fam_p_mean: [N_FAMILIES]f64 = @splat(0.5);
+            for (0..N_FAMILIES) |fi| {
+                fam_p_mean[fi] = if (fam_b_cnt[fi] > 0.0) fam_p_sum[fi] / fam_b_cnt[fi] else 0.5;
+            }
+            const b_bank = raw_b;
 
             var fold_arms: usize = 0;
             for (joint.arms, 0..) |arm, a| {
@@ -1366,6 +1375,7 @@ pub fn main(init: std.process.Init) !void {
                         .y0 = cand_y0[ti],
                         .mean_y = cand_sum[ti] / @as(f64, @floatFromInt(cand_cnt[ti])),
                         .b_bank = b_bank[ti],
+                        .p_other = raw_p[ti],
                         .rand_key = 0,
                     };
                     if (t.fold == vf) {
@@ -1386,11 +1396,14 @@ pub fn main(init: std.process.Init) !void {
                 }
                 const true_mean = true_sum / @as(f64, @floatFromInt(eval_recs.items.len));
                 const b_dist = fam_b_dist[arm_fi].items;
+                const fam_other_p = math.clampFinite(fam_p_mean[arm_fi], 0.01, 0.99);
+                const fam_other_logit = @log(fam_other_p / (1.0 - fam_other_p));
                 lab_err0 += @abs(0.5 - true_mean);
                 lab_auc += try computeRocAuc(arena, s_txt.items, y_txt.items);
 
-                // (A) 5 deterministic random 12-probe draws: Beta(1,1) vs IRT bank
+                // (A) 5 deterministic random 12-probe draws: Beta(1,1) vs 2-line Logit Difficulty-Offset vs IRT bank
                 var r_beta: f64 = 0.0;
+                var r_off: f64 = 0.0;
                 var r_irt: f64 = 0.0;
                 for (0..5) |seed| {
                     for (cand.items) |*rec| {
@@ -1404,16 +1417,23 @@ pub fn main(init: std.process.Init) !void {
                     var bs: [12]f64 = undefined;
                     var ys: [12]f64 = undefined;
                     var passes: f64 = 0.0;
+                    var p_other_sum: f64 = 0.0;
                     for (0..12) |k| {
                         bs[k] = cand.items[k].b_bank;
                         ys[k] = cand.items[k].y0;
                         passes += ys[k];
+                        p_other_sum += cand.items[k].p_other;
                     }
-                    r_beta += @abs((passes + 1.0) / 14.0 - true_mean);
-                    const fit = fit1dLaplace(&bs, &ys, eb_mean, eb_var);
+                    const p_hat = (passes + 1.0) / 14.0;
+                    const p_probe = math.clampFinite(p_other_sum / 12.0, 0.01, 0.99);
+                    const p_off = math.sigmoid(@log(p_hat / (1.0 - p_hat)) + fam_other_logit - @log(p_probe / (1.0 - p_probe)));
+                    r_beta += @abs(p_hat - true_mean);
+                    r_off += @abs(p_off - true_mean);
+                    const fit = fit1dLaplace(&bs, &ys, 0.0, eb_var);
                     r_irt += @abs(margIrtRate(fit.mean, fit.variance, b_dist) - true_mean);
                 }
                 lab_beta_rand += r_beta / 5.0;
+                lab_off_rand += r_off / 5.0;
                 lab_irt_rand += r_irt / 5.0;
 
                 // (B) Shifted-difficulty probes: Easy-12 and Hard-12 sorted by b_bank
@@ -1423,26 +1443,38 @@ pub fn main(init: std.process.Init) !void {
                 var bs_e: [12]f64 = undefined;
                 var ys_e: [12]f64 = undefined;
                 var pe: f64 = 0.0;
+                var po_e: f64 = 0.0;
                 for (0..12) |k| {
                     bs_e[k] = cand.items[k].b_bank;
                     ys_e[k] = cand.items[k].y0;
                     pe += ys_e[k];
+                    po_e += cand.items[k].p_other;
                 }
-                const fit_e = fit1dLaplace(&bs_e, &ys_e, eb_mean, eb_var);
-                lab_beta_easy += @abs((pe + 1.0) / 14.0 - true_mean);
+                const fit_e = fit1dLaplace(&bs_e, &ys_e, 0.0, eb_var);
+                const pe_hat = (pe + 1.0) / 14.0;
+                const po_e_m = math.clampFinite(po_e / 12.0, 0.01, 0.99);
+                const pe_off = math.sigmoid(@log(pe_hat / (1.0 - pe_hat)) + fam_other_logit - @log(po_e_m / (1.0 - po_e_m)));
+                lab_beta_easy += @abs(pe_hat - true_mean);
+                lab_off_easy += @abs(pe_off - true_mean);
                 lab_irt_easy += @abs(margIrtRate(fit_e.mean, fit_e.variance, b_dist) - true_mean);
 
                 var bs_h: [12]f64 = undefined;
                 var ys_h: [12]f64 = undefined;
                 var ph: f64 = 0.0;
+                var po_h: f64 = 0.0;
                 const n_cand = cand.items.len;
                 for (0..12) |k| {
                     bs_h[k] = cand.items[n_cand - 12 + k].b_bank;
                     ys_h[k] = cand.items[n_cand - 12 + k].y0;
                     ph += ys_h[k];
+                    po_h += cand.items[n_cand - 12 + k].p_other;
                 }
-                const fit_h = fit1dLaplace(&bs_h, &ys_h, eb_mean, eb_var);
-                lab_beta_hard += @abs((ph + 1.0) / 14.0 - true_mean);
+                const fit_h = fit1dLaplace(&bs_h, &ys_h, 0.0, eb_var);
+                const ph_hat = (ph + 1.0) / 14.0;
+                const po_h_m = math.clampFinite(po_h / 12.0, 0.01, 0.99);
+                const ph_off = math.sigmoid(@log(ph_hat / (1.0 - ph_hat)) + fam_other_logit - @log(po_h_m / (1.0 - po_h_m)));
+                lab_beta_hard += @abs(ph_hat - true_mean);
+                lab_off_hard += @abs(ph_off - true_mean);
                 lab_irt_hard += @abs(margIrtRate(fit_h.mean, fit_h.variance, b_dist) - true_mean);
 
                 lab_trials += 1.0;
@@ -1453,34 +1485,43 @@ pub fn main(init: std.process.Init) !void {
         if (lab_trials > 0.0) {
             const e0 = lab_err0 / lab_trials;
             const br = lab_beta_rand / lab_trials;
+            const or_ = lab_off_rand / lab_trials;
             const ir = lab_irt_rand / lab_trials;
             const be = lab_beta_easy / lab_trials;
+            const oe = lab_off_easy / lab_trials;
             const ie = lab_irt_easy / lab_trials;
             const bh = lab_beta_hard / lab_trials;
+            const oh = lab_off_hard / lab_trials;
             const ih = lab_irt_hard / lab_trials;
             const at = lab_auc / lab_trials;
             err0_sum += e0;
             beta_rand_sum += br;
+            off_rand_sum += or_;
             irt_rand_sum += ir;
             beta_easy_sum += be;
+            off_easy_sum += oe;
             irt_easy_sum += ie;
             beta_hard_sum += bh;
+            off_hard_sum += oh;
             irt_hard_sum += ih;
             auc_text_sum += at;
             labs_tested += 1.0;
-            try out.print("  Held-out lab: {s:<12} ({d:2} arms)  K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
-                held_lab, lab_arm_count, 100.0 * e0, 100.0 * br, 100.0 * ir, 100.0 * be, 100.0 * ie, 100.0 * bh, 100.0 * ih, at,
+            try out.print("  Held-out lab: {s:<12} ({d:2} arms)  K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
+                held_lab, lab_arm_count, 100.0 * e0, 100.0 * br, 100.0 * or_, 100.0 * ir, 100.0 * be, 100.0 * oe, 100.0 * ie, 100.0 * bh, 100.0 * oh, 100.0 * ih, at,
             });
         }
     }
     const lt = @max(1.0, labs_tested);
-    try out.print("  12-LAB MEAN:                        K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
+    try out.print("  12-LAB MEAN:                        K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% Off={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
         100.0 * err0_sum / lt,
         100.0 * beta_rand_sum / lt,
+        100.0 * off_rand_sum / lt,
         100.0 * irt_rand_sum / lt,
         100.0 * beta_easy_sum / lt,
+        100.0 * off_easy_sum / lt,
         100.0 * irt_easy_sum / lt,
         100.0 * beta_hard_sum / lt,
+        100.0 * off_hard_sum / lt,
         100.0 * irt_hard_sum / lt,
         auc_text_sum / lt,
     });

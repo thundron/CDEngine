@@ -3,16 +3,18 @@
   <marker id="arrowBlue5" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/></marker>
 </defs>
 <rect width="960" height="573" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-<text x="28" y="34" font-size="16.4" font-weight="800" fill="#0f172a">12-Test New-Lab Onboarding: Matches Avg on Random Probes (10.7% vs 11.1%), -68% Under Easy Shift</text>
-<text x="28" y="55" font-size="11.9" fill="#475569">Leave-one-lab-out test (111 models, 12 labs): each lab is hidden from training, then calibrated on 12 probes using other-11-lab task difficulties</text>
-<circle cx="34" cy="76" r="4.5" fill="#94a3b8"/>
-<text x="44" y="80" font-size="10.8" fill="#475569">Before tests (50% guess): 23.9%</text>
-<rect x="242" y="71.5" width="9" height="9" fill="#f59e0b" transform="rotate(45 246.5 76)"/>
-<text x="258" y="80" font-size="10.8" font-weight="700" fill="#b45309">1-line Simple Avg Beta(1,1): (passes+1)/14</text>
-<circle cx="516" cy="76" r="5" fill="#2563eb"/>
-<text x="527" y="80" font-size="10.8" font-weight="700" fill="#1d4ed8">CDE-Cortex-1 IRT (difficulty-adjusted, zero retrain)</text>
-<text x="194" y="102" font-size="11.6" font-weight="800" fill="#0f172a">A. 12 Random Probes (Beta 11.1% vs IRT 10.7%; 9/12 labs)</text>
-<text x="556" y="102" font-size="11.6" font-weight="800" fill="#0f172a">B. 12 Easy Smoke Tests (Beta 36.5% → IRT 11.5%; 12/12)</text>
+<text x="28" y="34" font-size="16.2" font-weight="800" fill="#0f172a">12-Test New-Lab Onboarding: Uncentered Rasch 1D IRT Beats Simple Avg &amp; 2-Line Logit Offset</text>
+<text x="28" y="55" font-size="11.9" fill="#475569">Leave-one-lab-out test (111 models, 12 labs): each lab hidden from training, calibrated on 12 probes using other-11-lab difficulties</text>
+<circle cx="34" cy="76" r="4.3" fill="#94a3b8"/>
+<text x="44" y="80" font-size="10.5" fill="#475569">Before tests (50%): 23.9%</text>
+<rect x="196" y="71.5" width="8.6" height="8.6" fill="#f59e0b" transform="rotate(45 200.3 76)"/>
+<text x="211" y="80" font-size="10.5" font-weight="700" fill="#b45309">Beta(1,1) avg: (p+1)/14</text>
+<rect x="356" y="71.8" width="8.4" height="8.4" rx="1.2" fill="#7c3aed"/>
+<text x="370" y="80" font-size="10.5" font-weight="700" fill="#6d28d9">2-line Logit Offset (Off)</text>
+<circle cx="526" cy="76" r="5" fill="#2563eb"/>
+<text x="537" y="80" font-size="10.5" font-weight="700" fill="#1d4ed8">CDE-Cortex-1 1D IRT (Rasch EB, zero retrain)</text>
+<text x="194" y="102" font-size="10.4" font-weight="800" fill="#0f172a">A. Random-12 (Beta 11.1% | Off 10.0% | IRT 9.4%; 11/12 vs Off)</text>
+<text x="556" y="102" font-size="10.4" font-weight="800" fill="#0f172a">B. Easy-12 Shift (Beta 36.4% | Off 11.1% → IRT 10.5%; -71%)</text>
 <line x1="194.0" y1="108" x2="194.0" y2="497" stroke="#eef2f6"/>
 <text x="194.0" y="513" text-anchor="middle" font-size="10.5" fill="#64748b">0%</text>
 <line x1="256.0" y1="108" x2="256.0" y2="497" stroke="#eef2f6"/>
@@ -36,158 +38,184 @@
 <line x1="856.0" y1="108" x2="856.0" y2="497" stroke="#eef2f6"/>
 <text x="856.0" y="513" text-anchor="middle" font-size="10.5" fill="#64748b">60%</text>
 <text x="180" y="132.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Meta (1)</text>
-<line x1="249.8" y1="128.5" x2="465.6" y2="128.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="465.6" cy="128.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="226.2" y1="128.5" x2="465.6" y2="128.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="465.6" cy="128.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="234.6" y="124.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 238.6 128.5)"/>
-<circle cx="249.8" cy="128.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="132.3" font-size="9.6" font-weight="600" fill="#475569">9.0%</text>
-<line x1="834.0" y1="128.5" x2="618.0" y2="128.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="226.8" y="124.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="226.2" cy="128.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="132.3" font-size="9.6" font-weight="600" fill="#475569">5.2%</text>
+<line x1="834.0" y1="128.5" x2="600.0" y2="128.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="834.6" y="124.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 839.0 128.5)"/>
-<circle cx="611.0" cy="128.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="580.5" y="124.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="593.0" cy="128.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="119.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="132.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-46 pts</text>
+<text x="907" y="132.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-49 pts</text>
 <rect x="20" y="145.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="161.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">ByteDance (3)</text>
-<line x1="268.4" y1="157.5" x2="467.4" y2="157.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="467.4" cy="157.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="241.1" y1="157.5" x2="467.4" y2="157.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="467.4" cy="157.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="247.7" y="153.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 251.7 157.5)"/>
-<circle cx="268.4" cy="157.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="161.3" font-size="9.6" font-weight="600" fill="#475569">12.0%</text>
-<line x1="789.5" y1="157.5" x2="639.0" y2="157.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="244.1" y="153.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="241.1" cy="157.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="161.3" font-size="9.6" font-weight="600" fill="#475569">7.6%</text>
+<line x1="789.5" y1="157.5" x2="617.5" y2="157.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="790.1" y="153.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 794.5 157.5)"/>
-<circle cx="632.0" cy="157.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="600.5" y="153.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="610.5" cy="157.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="148.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="161.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-33 pts</text>
+<text x="907" y="161.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-37 pts</text>
 <text x="180" y="190.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Xiaomi (2)</text>
-<line x1="233.1" y1="186.5" x2="258.5" y2="186.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="233.1" cy="186.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="233.1" y1="186.5" x2="260.3" y2="186.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="233.1" cy="186.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="264.4" y="182.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 268.4 186.5)"/>
-<circle cx="258.5" cy="186.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="190.3" font-size="9.6" font-weight="600" fill="#475569">10.4%</text>
-<line x1="772.0" y1="186.5" x2="629.5" y2="186.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="261.5" y="182.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="260.3" cy="186.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="190.3" font-size="9.6" font-weight="600" fill="#475569">10.7%</text>
+<line x1="772.0" y1="186.5" x2="635.0" y2="186.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="772.6" y="182.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 777.0 186.5)"/>
-<circle cx="622.5" cy="186.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="632.0" y="182.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="628.0" cy="186.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="177.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="190.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-31 pts</text>
+<text x="907" y="190.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-30 pts</text>
 <rect x="20" y="203.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="219.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Qwen (9)</text>
-<line x1="257.9" y1="215.5" x2="345.3" y2="215.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="345.3" cy="215.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="257.2" y1="215.5" x2="345.3" y2="215.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="345.3" cy="215.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="259.4" y="211.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 263.4 215.5)"/>
-<circle cx="257.9" cy="215.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="219.3" font-size="9.6" font-weight="600" fill="#475569">10.3%</text>
-<line x1="746.0" y1="215.5" x2="613.5" y2="215.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
-<rect x="746.6" y="211.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 751.0 215.5)"/>
-<circle cx="606.5" cy="215.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="257.8" y="211.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="257.2" cy="215.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="219.3" font-size="9.6" font-weight="600" fill="#475569">10.2%</text>
+<line x1="738.5" y1="215.5" x2="614.0" y2="215.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="739.1" y="211.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 743.5 215.5)"/>
+<rect x="594.5" y="211.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="607.0" cy="215.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="206.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="219.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-29 pts</text>
+<text x="907" y="219.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-27 pts</text>
 <text x="180" y="248.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">DeepSeek (12)</text>
-<line x1="258.5" y1="244.5" x2="348.4" y2="244.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="348.4" cy="244.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="252.9" y1="244.5" x2="348.4" y2="244.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="348.4" cy="244.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="253.2" y="240.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 257.2 244.5)"/>
-<circle cx="258.5" cy="244.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="248.3" font-size="9.6" font-weight="600" fill="#475569">10.4%</text>
+<rect x="249.1" y="240.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="252.9" cy="244.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="248.3" font-size="9.6" font-weight="600" fill="#475569">9.5%</text>
 <line x1="736.5" y1="244.5" x2="620.5" y2="244.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="737.1" y="240.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 741.5 244.5)"/>
-<circle cx="613.5" cy="244.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="599.5" y="240.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="613.5" cy="244.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="235.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
 <text x="907" y="248.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-26 pts</text>
 <rect x="20" y="261.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="277.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Zhipu (10)</text>
-<line x1="268.4" y1="273.5" x2="300.0" y2="273.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="300.0" cy="273.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="262.8" y1="273.5" x2="300.0" y2="273.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="300.0" cy="273.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="273.1" y="269.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 277.1 273.5)"/>
-<circle cx="268.4" cy="273.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="277.3" font-size="9.6" font-weight="600" fill="#475569">12.0%</text>
-<line x1="728.5" y1="273.5" x2="621.5" y2="273.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="265.8" y="269.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="262.8" cy="273.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="277.3" font-size="9.6" font-weight="600" fill="#475569">11.1%</text>
+<line x1="728.5" y1="273.5" x2="625.5" y2="273.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="729.1" y="269.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 733.5 273.5)"/>
-<circle cx="614.5" cy="273.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="615.5" y="269.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="618.5" cy="273.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="264.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="277.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-24 pts</text>
+<text x="907" y="277.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-23 pts</text>
 <text x="180" y="306.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">MiniMax (5)</text>
-<line x1="264.1" y1="302.5" x2="298.2" y2="302.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="298.2" cy="302.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="261.0" y1="302.5" x2="298.2" y2="302.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="298.2" cy="302.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="267.5" y="298.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 271.5 302.5)"/>
-<circle cx="264.1" cy="302.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="306.3" font-size="9.6" font-weight="600" fill="#475569">11.3%</text>
-<line x1="704.5" y1="302.5" x2="628.5" y2="302.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="262.7" y="298.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="261.0" cy="302.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="306.3" font-size="9.6" font-weight="600" fill="#475569">10.8%</text>
+<line x1="704.5" y1="302.5" x2="626.5" y2="302.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="705.1" y="298.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 709.5 302.5)"/>
-<circle cx="621.5" cy="302.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="634.5" y="298.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="619.5" cy="302.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="293.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
 <text x="907" y="306.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-18 pts</text>
 <rect x="20" y="319.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="335.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Google (9)</text>
-<line x1="261.6" y1="331.5" x2="350.9" y2="331.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="350.9" cy="331.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="255.4" y1="331.5" x2="350.9" y2="331.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="350.9" cy="331.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="263.2" y="327.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 267.2 331.5)"/>
-<circle cx="261.6" cy="331.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="335.3" font-size="9.6" font-weight="600" fill="#475569">10.9%</text>
-<line x1="703.0" y1="331.5" x2="622.5" y2="331.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="255.3" y="327.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="255.4" cy="331.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="335.3" font-size="9.6" font-weight="600" fill="#475569">9.9%</text>
+<line x1="703.0" y1="331.5" x2="613.0" y2="331.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="703.6" y="327.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 708.0 331.5)"/>
-<circle cx="615.5" cy="331.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="612.5" y="327.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="606.0" cy="331.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="322.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="335.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-19 pts</text>
+<text x="907" y="335.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-20 pts</text>
 <text x="180" y="364.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Moonshot (7)</text>
-<line x1="260.3" y1="360.5" x2="325.4" y2="360.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="325.4" cy="360.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="254.1" y1="360.5" x2="325.4" y2="360.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="325.4" cy="360.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="265.6" y="356.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 269.6 360.5)"/>
-<circle cx="260.3" cy="360.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="364.3" font-size="9.6" font-weight="600" fill="#475569">10.7%</text>
-<line x1="700.5" y1="360.5" x2="614.5" y2="360.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="251.6" y="356.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="254.1" cy="360.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="364.3" font-size="9.6" font-weight="600" fill="#475569">9.7%</text>
+<line x1="700.5" y1="360.5" x2="615.5" y2="360.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="701.1" y="356.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 705.5 360.5)"/>
-<circle cx="607.5" cy="360.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="607.0" y="356.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="608.5" cy="360.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="351.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="364.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-20 pts</text>
+<text x="907" y="364.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-19 pts</text>
 <rect x="20" y="377.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="393.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">Anthropic (27)</text>
-<line x1="268.4" y1="389.5" x2="307.5" y2="389.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="307.5" cy="389.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="263.4" y1="389.5" x2="307.5" y2="389.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="307.5" cy="389.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="270.0" y="385.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 274.0 389.5)"/>
-<circle cx="268.4" cy="389.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="393.3" font-size="9.6" font-weight="600" fill="#475569">12.0%</text>
-<line x1="698.0" y1="389.5" x2="628.0" y2="389.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="260.3" y="385.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="263.4" cy="389.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="393.3" font-size="9.6" font-weight="600" fill="#475569">11.2%</text>
+<line x1="698.0" y1="389.5" x2="620.5" y2="389.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="698.6" y="385.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 703.0 389.5)"/>
-<circle cx="621.0" cy="389.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="622.5" y="385.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="613.5" cy="389.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="380.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="393.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-16 pts</text>
+<text x="907" y="393.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-18 pts</text>
 <text x="180" y="422.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">xAI (Grok) (2)</text>
-<line x1="241.1" y1="418.5" x2="342.2" y2="418.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="342.2" cy="418.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="231.2" y1="418.5" x2="342.2" y2="418.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="342.2" cy="418.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="240.8" y="414.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 244.8 418.5)"/>
-<circle cx="241.1" cy="418.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="422.3" font-size="9.6" font-weight="600" fill="#475569">7.6%</text>
-<line x1="697.5" y1="418.5" x2="585.5" y2="418.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="234.2" y="414.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="231.2" cy="418.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="422.3" font-size="9.6" font-weight="600" fill="#475569">6.0%</text>
+<line x1="697.5" y1="418.5" x2="582.5" y2="418.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="698.1" y="414.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 702.5 418.5)"/>
-<circle cx="578.5" cy="418.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="569.5" y="414.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="575.5" cy="418.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="409.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
 <text x="907" y="422.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-25 pts</text>
 <rect x="20" y="435.0" width="920" height="25" fill="#f8fafc"/>
 <text x="180" y="451.5" text-anchor="end" font-size="10.9" font-weight="600" fill="#0f172a">OpenAI (24)</text>
-<line x1="267.8" y1="447.5" x2="320.5" y2="447.5" stroke="#cbd5e1" stroke-width="1.6"/>
-<circle cx="320.5" cy="447.5" r="3.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="263.4" y1="447.5" x2="320.5" y2="447.5" stroke="#cbd5e1" stroke-width="1.6"/>
+<circle cx="320.5" cy="447.5" r="3.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="269.4" y="443.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 273.4 447.5)"/>
-<circle cx="267.8" cy="447.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="451.3" font-size="9.6" font-weight="600" fill="#475569">11.9%</text>
-<line x1="693.5" y1="447.5" x2="622.5" y2="447.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
+<rect x="260.3" y="443.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="263.4" cy="447.5" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="451.3" font-size="9.6" font-weight="600" fill="#475569">11.2%</text>
+<line x1="693.5" y1="447.5" x2="618.0" y2="447.5" stroke="#3b82f6" stroke-width="2.1" marker-end="url(#arrowBlue5)"/>
 <rect x="694.1" y="443.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 698.5 447.5)"/>
-<circle cx="615.5" cy="447.5" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="618.5" y="443.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="611.0" cy="447.5" r="4.6" fill="#2563eb" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="438.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="451.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-17 pts</text>
+<text x="907" y="451.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-18 pts</text>
 <line x1="24" y1="468.4" x2="936" y2="468.4" stroke="#cbd5e1" stroke-width="1.2"/>
 <rect x="20" y="471.0" width="920" height="25" rx="6" fill="#eff6ff"/>
 <text x="180" y="487.5" text-anchor="end" font-size="11.4" font-weight="800" fill="#1e3a8a">12-Lab Mean (111 models)</text>
-<line x1="260.3" y1="483.5" x2="342.2" y2="483.5" stroke="#cbd5e1" stroke-width="2.4"/>
-<circle cx="342.2" cy="483.5" r="4.8" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
+<line x1="252.3" y1="483.5" x2="342.2" y2="483.5" stroke="#cbd5e1" stroke-width="2.4"/>
+<circle cx="342.2" cy="483.5" r="4.6" fill="#94a3b8" stroke="#ffffff" stroke-width="1"/>
 <rect x="258.8" y="479.5" width="8" height="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1" transform="rotate(45 262.8 483.5)"/>
-<circle cx="260.3" cy="483.5" r="5.6" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.3"/>
-<text x="512.0" y="487.3" font-size="9.6" font-weight="800" fill="#1e3a8a">10.7%</text>
-<line x1="733.5" y1="483.5" x2="620.5" y2="483.5" stroke="#1d4ed8" stroke-width="3" marker-end="url(#arrowBlue5)"/>
-<rect x="734.1" y="479.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 738.5 483.5)"/>
-<circle cx="613.5" cy="483.5" r="5.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.3"/>
+<rect x="252.2" y="479.7" width="7.6" height="7.6" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="252.3" cy="483.5" r="5.6" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.3"/>
+<text x="512.0" y="487.3" font-size="9.6" font-weight="800" fill="#1e3a8a">9.4%</text>
+<line x1="733.0" y1="483.5" x2="615.5" y2="483.5" stroke="#1d4ed8" stroke-width="3" marker-end="url(#arrowBlue5)"/>
+<rect x="733.6" y="479.1" width="8.8" height="8.8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.1" transform="rotate(45 738.0 483.5)"/>
+<rect x="607.5" y="479.5" width="8.0" height="8.0" rx="1.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+<circle cx="608.5" cy="483.5" r="5.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.3"/>
 <rect x="876" y="474.0" width="62" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0"/>
-<text x="907" y="487.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-25 pts</text>
+<text x="907" y="487.0" text-anchor="middle" font-size="9.6" font-weight="800" fill="#047857">-26 pts</text>
 <text x="349.0" y="529" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Avg Solve-Rate Error on Unseen Repos (%, lower is better)</text>
 <text x="711.0" y="529" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Avg Solve-Rate Error Under Easy Probe Shift (%, lower is better)</text>
-<text x="28" y="548" font-size="9.6" fill="#64748b">Under Hard-12 probe shift (not shown above): Simple Avg Beta(1,1) = 29.7% error → CDE-Cortex-1 IRT = 15.7% (-47%, beats Beta on 10/12 labs).</text>
+<text x="28" y="548" font-size="9.6" fill="#64748b">Under Hard-12 probe shift: Beta(1,1) 29.7% | 2-line Logit Offset (Off) 14.6% → CDE-Cortex-1 1D IRT 12.5% (-2.1 pts vs Off, beats Off on 9/12 labs).</text>
 <text x="28" y="563" font-size="9.6" fill="#64748b">Repo- and lab-disjoint: probe difficulties come strictly from the other 11 labs on training repos. Scope note: IRT calibrates overall solve rate; brand-new-lab per-task TextAUC is 0.524.</text>
 </svg>
