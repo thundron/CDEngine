@@ -871,7 +871,7 @@ function realize(P, C, cm, l, nA, a, b, recall) {
 	const cb = cellCost(C, cm, l, nA, b);
 	return [pa + (1 - pa) * recall * P[l * nA + b], ca + (1 - pa) * recall * cb];
 }
-function evalPiShipped(split, pool, mode, lam, recall, tasks) {
+function evalPiShipped(split, pool, mode, lam, recall, tasks, cascade = true) {
 	const nA = pool.nA, pass = [], cost = [];
 	let abstained = 0, cascaded = 0;
 	for (const part of split.partitions) {
@@ -898,19 +898,21 @@ function evalPiShipped(split, pool, mode, lam, recall, tasks) {
 				abstained++;
 			} else {
 				pickA = bestA;
-				let bCU = bestU;
-				for (let a = 0; a < nA; a++) {
-					const ea = pool.configCost[a], pa = pp[po + a];
-					for (let b = 0; b < nA; b++) {
-						if (a === b || !elig[b]) continue;
-						const eb = pool.configCost[b], pb = pp[po + b];
-						if (ea >= eb * 0.85 || pb < pa) continue;
-						const pBoth = pa + (1 - pa) * condCascadePassProb(pa, pb, R[a * nA + b]);
-						const u = pBoth - lam * (ea + (1 - pa) * FAIL_COST_MULT * eb);
-						if (u > bCU) { bCU = u; pickA = a; pickB = b; }
+				if (cascade) {
+					let bCU = bestU;
+					for (let a = 0; a < nA; a++) {
+						const ea = pool.configCost[a], pa = pp[po + a];
+						for (let b = 0; b < nA; b++) {
+							if (a === b || !elig[b]) continue;
+							const eb = pool.configCost[b], pb = pp[po + b];
+							if (ea >= eb * 0.85 || pb < pa) continue;
+							const pBoth = pa + (1 - pa) * condCascadePassProb(pa, pb, R[a * nA + b]);
+							const u = pBoth - lam * (ea + (1 - pa) * FAIL_COST_MULT * eb);
+							if (u > bCU) { bCU = u; pickA = a; pickB = b; }
+						}
 					}
+					if (pickB >= 0) cascaded++;
 				}
-				if (pickB >= 0) cascaded++;
 			}
 			const [p, c] = realize(pool.P, mode.C, cm, l, nA, pickA, pickB, recall);
 			pass.push(p); cost.push(c);
@@ -1058,6 +1060,7 @@ const METHODS = {
 	r33: { cfg: "r33", cost: "const", r: "prior", cascade: true, failMult: FAIL_COST_MULT },
 	r33_direct: { cfg: "r33", cost: "const", r: "prior", cascade: false, failMult: FAIL_COST_MULT },
 	r33_def: { cfg: "r33", cost: "config", r: "prior", cascade: true, failMult: FAIL_COST_MULT },
+	r33_def_direct: { cfg: "r33", cost: "config", r: "prior", cascade: false, failMult: FAIL_COST_MULT },
 	arm_def: { cfg: "arm", cost: "config", r: "prior", cascade: true, failMult: FAIL_COST_MULT },
 	abl_old12: { cfg: "old12", cost: "const", r: "prior", cascade: true, failMult: 1.0 },
 	abl_cost: { cfg: "r33", cost: "ridge", r: "prior", cascade: true, failMult: FAIL_COST_MULT },
@@ -1072,8 +1075,10 @@ const LABELS_USD = {
 	r33: "CDE-Cortex-1 (r3.5 shipped, train-mean costs)",
 	r33_direct: "CDE-Cortex-1 (r3.5, 1-AI only)",
 	r33_m: "CDE-Cortex-1 r3.5 @ budget matched to Fixed OOF",
-	r33_def: `CDE-Cortex-1 (r3.5 route() defaults: lam=${DEF_LAMBDA}, config prices)`,
-	pi_shipped: `Pi shipped policy (RISK_PROFILES vetoes + safestFallback, lam=${DEF_LAMBDA}, config prices)`,
+	r33_def: `CDE-Cortex-1 (r3.5 route() verified: has_verifier=True, lam=${DEF_LAMBDA}, config prices)`,
+	r33_def_direct: `CDE-Cortex-1 (r3.5 route() bare default: has_verifier=False, 1-AI direct, lam=${DEF_LAMBDA}, config prices)`,
+	pi_shipped: `Pi shipped policy (verified cascade, RISK_PROFILES, lam=${DEF_LAMBDA}, config prices)`,
+	pi_shipped_direct: `Pi shipped bare default (no verifier, 1-AI direct, RISK_PROFILES, lam=${DEF_LAMBDA}, config prices)`,
 	abl_old12: "  abl: old lang prior 0.12 & mult=1.0",
 	abl_cost: "  abl: + per-task cost Ridge (eff len)",
 	abl_r: "  abl: + learned pairwise r_ab (m=25)",
@@ -1108,9 +1113,12 @@ function runTable(pool, split, mode) {
 	if (isUsd) {
 		vecs.abl_cost = evalRouter(split, pool, mode, METHODS.abl_cost, lam, 1);
 		vecs.r33_def = evalRouter(split, pool, mode, METHODS.r33_def, DEF_LAMBDA, 1);
-		const piSh = evalPiShipped(split, pool, mode, DEF_LAMBDA, 1, pool.ctx.tasks);
+		vecs.r33_def_direct = evalRouter(split, pool, mode, METHODS.r33_def_direct, DEF_LAMBDA, 1);
+		const piSh = evalPiShipped(split, pool, mode, DEF_LAMBDA, 1, pool.ctx.tasks, true);
 		vecs.pi_shipped = piSh;
-		info.piShipped = { abstainRate: piSh.abstainRate, cascadeRate: piSh.cascadeRate };
+		const piShDir = evalPiShipped(split, pool, mode, DEF_LAMBDA, 1, pool.ctx.tasks, false);
+		vecs.pi_shipped_direct = piShDir;
+		info.piShipped = { abstainRate: piSh.abstainRate, cascadeRate: piSh.cascadeRate, directAbstainRate: piShDir.abstainRate };
 		vecs.arm_def = evalRouter(split, pool, mode, METHODS.arm_def, DEF_LAMBDA, 1);
 		const fxd = evalFixedPair(split, pool, mode, DEF_LAMBDA, 1, false);
 		vecs.fixed_def = fxd;
@@ -1164,8 +1172,10 @@ function runTable(pool, split, mode) {
 	if (isUsd) {
 		compSpecs.push(["r33_def", "fixed_def", `CDE r3.5 route() defaults vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
 		compSpecs.push(["r33_def", "arm_def", `CDE r3.5 route() defaults vs Arm-Only (@ lam=${DEF_LAMBDA}, config prices)`, DEF_LAMBDA]);
-		compSpecs.push(["pi_shipped", "fixed_def", `Pi shipped policy vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
-		compSpecs.push(["pi_shipped", "r33_def", `Pi shipped policy vs CDE r3.5 route() defaults (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["pi_shipped", "fixed_def", `Pi shipped verified vs Fixed OOF (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["pi_shipped", "r33_def", `Pi shipped verified vs CDE r3.5 route(has_verifier=True) (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["r33_def_direct", "best_single", `CDE r3.5 bare direct default vs Best Single (OOF) (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
+		compSpecs.push(["pi_shipped_direct", "r33_def_direct", `Pi bare direct default vs CDE r3.5 bare direct default (@ lam=${DEF_LAMBDA})`, DEF_LAMBDA]);
 	}
 	const comps = compSpecs.map(([a, b, label, ul]) => ({ label, a, b, ...diff(a, b, ul) }));
 	const sensRows = RECALLS.map((rc) => {

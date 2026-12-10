@@ -283,16 +283,27 @@ const feat = runPy(
 		"import os, shutil, tempfile",
 		`pack_dir = ${JSON.stringify(packDir)}`,
 		"with tempfile.TemporaryDirectory() as td:",
-		"    for fn in ('config.json', 'model.safetensors'):",
+		"    for fn in ('config.json', 'model.safetensors', 'router-core.wasm', 'router-encoder.json', 'router-arms.json'):",
 		"        shutil.copy2(os.path.join(pack_dir, fn), os.path.join(td, fn))",
 		"    p_st = os.path.join(td, 'model.safetensors')",
-		"    raw = bytearray(open(p_st, 'rb').read())",
-		"    raw[-1] ^= 0xFF",
-		"    open(p_st, 'wb').write(raw)",
+		"    orig_st = open(p_st, 'rb').read()",
+		"    raw = bytearray(orig_st); raw[-1] ^= 0xFF; open(p_st, 'wb').write(raw)",
 		"    tamper_err = raises(lambda: BayesianIrtRouter.from_safetensors(td), ValueError)",
+		"    open(p_st, 'wb').write(orig_st)",
+		"    p_wasm = os.path.join(td, 'router-core.wasm')",
+		"    orig_w = open(p_wasm, 'rb').read()",
+		"    raw_w = bytearray(orig_w); raw_w[-1] ^= 0xFF; open(p_wasm, 'wb').write(raw_w)",
+		"    wasm_tamper_err = raises(lambda: BayesianIrtRouter.from_safetensors(td), ValueError)",
+		"    open(p_wasm, 'wb').write(orig_w)",
+		"    p_cfg = os.path.join(td, 'config.json')",
+		"    cfg_no_h = json.loads(open(p_cfg, encoding='utf-8').read()); cfg_no_h.pop('contentHashes', None)",
+		"    open(p_cfg, 'w', encoding='utf-8').write(json.dumps(cfg_no_h))",
+		"    missing_hash_err = raises(lambda: BayesianIrtRouter.from_safetensors(td), ValueError)",
+		"    os.remove(p_cfg)",
+		"    missing_cfg_err = raises(lambda: BayesianIrtRouter.from_files(os.path.join(td, 'router-encoder.json'), os.path.join(td, 'router-arms.json')), ValueError)",
 		"print(json.dumps({'meta': meta, 'metaFp': meta_fp, 'dClean': d_clean, 'dPad': d_pad, 'dAbPad': d_abpad, 'nan': nan, 'inf': inf, 'ninf': ninf, 'nonnum': nonnum, 'shortS': short_s, 'longS': long_s, 'negHuge': neg_huge, 'posHuge': pos_huge, 'unitOob': unit_oob, 'negLog': neg_log, 'untrainedDrift': untrained_drift, 'typ': typ,",
 		" 'badlam': badlam, 'neglam': neglam, 'negbeta': negbeta, 'negcost': negcost, 'badsil': badsil, 'badbkt': badbkt, 'nanRoute': nan_route, 'monoOk': mono_ok, 'empties': empties, 'rank0': rank[0], 'rt': rt, 'direct': direct, 'directNv': direct_nv, 'casc': casc, 'hvVs': hv_vs,",
-		" 'veto': veto, 'vetoHv': veto_hv, 'minlcb': minlcb, 'jsRt': js_rt['selected'], 'jsRtSel': direct['selected'], 'tamperErr': tamper_err}))",
+		" 'veto': veto, 'vetoHv': veto_hv, 'minlcb': minlcb, 'jsRt': js_rt['selected'], 'jsRtSel': direct['selected'], 'tamperErr': tamper_err, 'wasmTamperErr': wasm_tamper_err, 'missingHashErr': missing_hash_err, 'missingCfgErr': missing_cfg_err}))",
 	].join("\n"),
 	{ b: brief },
 );
@@ -342,6 +353,9 @@ assert.ok(feat.veto.safest_fallback in armsDoc.arms);
 assert.ok(feat.veto.candidates.every((c) => c.vetoes.includes("max_silent_ucb")));
 assert.equal(feat.vetoHv.decision, "abstain", "max_silent_ucb must apply directly to raw pSilentUcb with zero hidden verifier discount");
 assert.match(feat.tamperErr ?? "", /SHA-256 mismatch/, "tampered model.safetensors must fail load-time SHA-256 check");
+assert.match(feat.wasmTamperErr ?? "", /router-core\.wasm SHA-256 mismatch/, "tampered router-core.wasm must fail load-time SHA-256 check");
+assert.match(feat.missingHashErr ?? "", /missing contentHashes/, "missing contentHashes must fail closed when verify_hashes=True");
+assert.match(feat.missingCfgErr ?? "", /missing config\.json/, "missing config.json must fail closed in from_files when verify_hashes=True");
 assert.equal(feat.minlcb.decision, "abstain");
 assert.equal(feat.jsRt, feat.jsRtSel, "from_files and from_safetensors must route identically");
 const cfgDoc = JSON.parse(readFileSync(join(packDir, "config.json"), "utf8"));

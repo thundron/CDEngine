@@ -524,6 +524,17 @@ def _decode_i8_b64(b64: str, expected_len: int) -> memoryview:
     return memoryview(raw).cast("b")
 
 
+def _verify_sha256_strict(file_bytes: bytes, hashes: Any, field: str, label: str) -> None:
+    if not isinstance(hashes, dict):
+        raise ValueError(f"missing contentHashes in config.json while verifying {label} (pass verify_hashes=False to bypass)")
+    expected = hashes.get(field)
+    if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+        raise ValueError(f"missing or malformed contentHashes.{field} while verifying {label} (pass verify_hashes=False to bypass)")
+    actual = hashlib.sha256(file_bytes).hexdigest()
+    if actual != expected:
+        raise ValueError(f"{label} SHA-256 mismatch: expected {expected}, got {actual}")
+
+
 class BayesianIrtRouter:
     """Pure-Python evaluator and online updater for CDEngine packs (safetensors or JSON)."""
 
@@ -579,11 +590,11 @@ class BayesianIrtRouter:
         cfg = json.loads((p / "config.json").read_text(encoding="utf-8"))
         st_path = p / "model.safetensors"
         if verify_hashes:
-            expected_w = (cfg.get("contentHashes") or {}).get("weightsSha256")
-            if isinstance(expected_w, str) and expected_w:
-                actual_w = hashlib.sha256(st_path.read_bytes()).hexdigest()
-                if actual_w != expected_w:
-                    raise ValueError(f"model.safetensors SHA-256 mismatch: expected {expected_w}, got {actual_w}")
+            hashes = cfg.get("contentHashes")
+            _verify_sha256_strict(st_path.read_bytes(), hashes, "weightsSha256", "model.safetensors")
+            wasm_path = p / "router-core.wasm"
+            if wasm_path.exists():
+                _verify_sha256_strict(wasm_path.read_bytes(), hashes, "wasmSha256", "router-core.wasm")
         tensors, _ = load_safetensors_stdlib(st_path)
         dims = cfg["dimensions"]
         d1 = dims["d"] + 1
@@ -641,19 +652,18 @@ class BayesianIrtRouter:
         enc_bytes = enc_p.read_bytes()
         arms_bytes = arms_p.read_bytes() if arms_p else None
         cfg_p = Path(config_path) if config_path is not None else enc_p.with_name("config.json")
+        if verify_hashes and not cfg_p.exists():
+            raise ValueError(f"missing {cfg_p.name} for hash verification (pass verify_hashes=False for standalone JSON files)")
         cfg_doc = json.loads(cfg_p.read_text(encoding="utf-8")) if cfg_p.exists() else None
-        if verify_hashes and isinstance(cfg_doc, dict):
-            hashes = cfg_doc.get("contentHashes") or {}
-            exp_enc = hashes.get("encoderSha256")
-            if isinstance(exp_enc, str) and exp_enc and enc_p.parent.resolve() == cfg_p.parent.resolve():
-                act_enc = hashlib.sha256(enc_bytes).hexdigest()
-                if act_enc != exp_enc:
-                    raise ValueError(f"router-encoder.json SHA-256 mismatch: expected {exp_enc}, got {act_enc}")
-            exp_arms = hashes.get("armsSha256")
-            if arms_p and arms_bytes is not None and isinstance(exp_arms, str) and exp_arms and arms_p.parent.resolve() == cfg_p.parent.resolve():
-                act_arms = hashlib.sha256(arms_bytes).hexdigest()
-                if act_arms != exp_arms:
-                    raise ValueError(f"router-arms.json SHA-256 mismatch: expected {exp_arms}, got {act_arms}")
+        if verify_hashes:
+            hashes = cfg_doc.get("contentHashes") if isinstance(cfg_doc, dict) else None
+            if enc_p.parent.resolve() == cfg_p.parent.resolve():
+                _verify_sha256_strict(enc_bytes, hashes, "encoderSha256", "router-encoder.json")
+            if arms_p and arms_bytes is not None and arms_p.parent.resolve() == cfg_p.parent.resolve():
+                _verify_sha256_strict(arms_bytes, hashes, "armsSha256", "router-arms.json")
+            wasm_p = cfg_p.with_name("router-core.wasm")
+            if wasm_p.exists():
+                _verify_sha256_strict(wasm_p.read_bytes(), hashes, "wasmSha256", "router-core.wasm")
         enc = json.loads(enc_bytes.decode("utf-8"))
         arms_doc = json.loads(arms_bytes.decode("utf-8")) if arms_bytes is not None else {}
         dims = enc["dimensions"]
