@@ -1,6 +1,6 @@
-//! Native Zig 0.17.1 zero-leakage evaluator for the exact production `r3`
+//! Native Zig 0.17.1 zero-leakage evaluator for the exact production `r3.4`
 //! 16-axis Bayesian MIRT router across ALL 6 public multi-lab coding benchmarks
-//! (2,130 tasks, 58,040 outcomes across 14 labs through Dec 2026):
+//! (2,130 tasks, 58,040 outcomes across 15 providers through Dec 2026):
 //!   1. SWE-bench (Verified + Multilingual, mini-SWE-agent v2)
 //!   2. Terminal-Bench 2.0 (Terminus2/Mux/Forge, 3-class outcomes)
 //!   3. Multi-SWE-bench (Rust/C/C++/TS/JS/Go/Java, MopenHands, 3-class outcomes)
@@ -30,7 +30,7 @@ const N_FOLDS: usize = 5;
 const PRIOR_ALPHA_VAR: f64 = 1.50;
 const PRIOR_AXIS_VARS = [D]f64{
     0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
-    0.12,  0.12,  0.12,  0.12,  0.12,  0.12,  0.004, 0.004,
+    0.03,  0.03,  0.03,  0.03,  0.03,  0.03,  0.004, 0.004,
 };
 const SILENT_ALPHA_VAR: f64 = 0.85;
 const SILENT_AXIS_VAR: f64 = 0.03;
@@ -95,12 +95,20 @@ const Obs = struct {
     cost_usd: f64,
 };
 
-fn containsAnyCi(haystack: []const u8, needles: []const []const u8) f64 {
+inline fn isWordChar(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_';
+}
+
+fn containsAnyWordCi(haystack: []const u8, needles: []const []const u8) f64 {
     for (needles) |needle| {
         if (needle.len == 0 or needle.len > haystack.len) continue;
+        const left_word = isWordChar(needle[0]);
+        const right_word = isWordChar(needle[needle.len - 1]);
         var i: usize = 0;
         const limit = haystack.len - needle.len + 1;
         while (i < limit) : (i += 1) {
+            if (left_word and i > 0 and isWordChar(haystack[i - 1])) continue;
+            if (right_word and i + needle.len < haystack.len and isWordChar(haystack[i + needle.len])) continue;
             var matched = true;
             for (0..needle.len) |j| {
                 const c = haystack[i + j];
@@ -137,7 +145,19 @@ fn splitToFamilyIdx(split: []const u8) usize {
     return 7;
 }
 
-/// Exact production `r3` 32-feature schema (bit-identical to src/export.zig).
+/// Exact production `r3.4` 32-feature schema (bit-identical to src/export.zig).
+fn effectiveLen(raw: []const u8) usize {
+    var total: usize = 0;
+    var run1: usize = 0;
+    var run2: usize = 0;
+    for (raw, 0..) |c, idx| {
+        run1 = if (idx >= 1 and c == raw[idx - 1]) run1 + 1 else 1;
+        run2 = if (idx >= 2 and c == raw[idx - 2]) run2 + 1 else 1;
+        if (run1 <= 16 and run2 <= 16) total += 1;
+    }
+    return total;
+}
+
 fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     var f: [N_STRUCT]f64 = @splat(0.0);
     const capped = if (text.len > hash.MAX_BRIEF_BYTES) text[0..hash.MAX_BRIEF_BYTES] else text;
@@ -181,20 +201,21 @@ fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
 
     f[1] = 1.0;
     f[3] = 0.65;
-    f[4] = @log(1.0 + @as(f64, @floatFromInt(capped.len)));
+    const eff_len = effectiveLen(capped);
+    f[4] = @log(1.0 + @as(f64, @floatFromInt(eff_len)));
     f[5] = @log(1.0 + @as(f64, @floatFromInt(lines)));
     f[6] = @log(1.0 + @as(f64, @floatFromInt(code_blocks)));
     f[7] = @log(1.0 + @as(f64, @floatFromInt(paths_capped)));
     f[8] = @log(1.0 + @as(f64, @floatFromInt(@min(checklist, 64))));
-    f[9] = containsAnyCi(capped, &.{ "unsafe", "ffi", "extern \"c\"", "raw pointer", "allocator", "mmap", "lifetime", "segfault", "buffer", "overflow", "memory", "pointer" });
-    f[10] = containsAnyCi(capped, &.{ "mutex", "atomic", "lock-free", "deadlock", "race", "async", "concurrent", "thread", "signal", "timeout", "parallel" });
-    f[11] = containsAnyCi(capped, &.{ "wgsl", "cuda", "spir-v", "shader", "kernel", "simd", "avx", "fft", "matrix", "tensor", "algorithm", "complexity", "optimize" });
-    f[12] = containsAnyCi(capped, &.{ "auth", "crypto", "cipher", "sandbox", "permission", "privilege", "inject", "escape", "vulnerability", "sanitize", "certificate" });
-    f[13] = containsAnyCi(capped, &.{ "parser", "parse", "ast", "generic", "template", "compiler", "macro", "schema", "typecheck", "typeerror" });
-    f[14] = containsAnyCi(capped, &.{ "ci status", "tail log", "wait for ci", "poll status", "boilerplate", "normalize csv", ".env.example", "run formatter", "auto-format" });
-    f[15] = containsAnyCi(capped, &.{ "find all callers", "trace ", "summarize", "inspect", "explain", "where is", "audit" });
-    const amb_kw = containsAnyCi(capped, &.{ "redesign", "architect", "architecture", "improve", "refactor the", "best approach", "strategy" });
-    const raw_amb = 0.5 * amb_kw + (if (paths_capped == 0) @as(f64, 0.35) else 0.0) + (if (checklist == 0 and code_blocks == 0 and capped.len < 180) @as(f64, 0.25) else 0.0);
+    f[9] = containsAnyWordCi(capped, &.{ "unsafe", "ffi", "extern \"c\"", "raw pointer", "transmute", "allocator", "mmap", "lifetime", "lifetimes", "borrow checker", "segfault", "use-after-free", "buffer", "overflow", "memory", "pointer", "pointers" });
+    f[10] = containsAnyWordCi(capped, &.{ "mutex", "atomic", "atomics", "lock-free", "deadlock", "deadlocks", "race", "race condition", "data race", "async", "await", "concurrent", "concurrency", "semaphore", "thread", "threads", "signal", "timeout", "timeouts", "parallel" });
+    f[11] = containsAnyWordCi(capped, &.{ "wgsl", "cuda", "spir-v", "shader", "shaders", "kernel", "kernels", "simd", "avx", "fft", "matrix", "tensor", "tensors", "algorithm", "algorithms", "complexity", "optimize", "optimization" });
+    f[12] = containsAnyWordCi(capped, &.{ "auth", "oauth", "jwt", "authentication", "authorize", "authorization", "crypto", "cipher", "sandbox", "permission", "permissions", "privilege", "injection", "sandbox escape", "shell escape", "vulnerability", "vulnerabilities", "sanitize", "certificate", "credential", "credentials", "csrf", "xss" });
+    f[13] = containsAnyWordCi(capped, &.{ "parser", "parsers", "parse", "parsing", "ast", "lexer", "grammar", "generic", "generics", "template", "templates", "compiler", "macro", "macros", "schema", "typecheck", "typeerror" });
+    f[14] = containsAnyWordCi(capped, &.{ "ci status", "tail log", "wait for ci", "poll status", "boilerplate", "normalize csv", ".env.example", "run formatter", "auto-format" });
+    f[15] = containsAnyWordCi(capped, &.{ "find all callers", "call graph", "read-only", "summarize", "inspect", "explain", "where is", "audit" });
+    const amb_kw = containsAnyWordCi(capped, &.{ "redesign", "architect", "architecture", "improve", "refactor the", "best approach", "strategy" });
+    const raw_amb = 0.5 * amb_kw + (if (paths_capped == 0) @as(f64, 0.35) else 0.0) + (if (checklist == 0 and code_blocks == 0 and eff_len < 180) @as(f64, 0.25) else 0.0);
     f[16] = @min(1.0, raw_amb);
     f[22] = 1.0;
 
@@ -220,23 +241,14 @@ fn buildWPhiStruct() [D * N_STRUCT]f64 {
     w[0 * N_STRUCT + 6] = 0.25;
     w[0 * N_STRUCT + 11] = 0.45;
     w[0 * N_STRUCT + 13] = 0.45;
-    w[0 * N_STRUCT + 19] = 0.40;
     w[1 * N_STRUCT + 9] = 0.90;
     w[1 * N_STRUCT + 12] = 0.45;
-    w[1 * N_STRUCT + 21] = 0.55;
     w[2 * N_STRUCT + 10] = 0.95;
-    w[2 * N_STRUCT + 21] = 0.45;
     w[3 * N_STRUCT + 7] = 0.45;
-    w[3 * N_STRUCT + 18] = 0.20;
-    w[3 * N_STRUCT + 20] = 0.40;
-    w[4 * N_STRUCT + 0] = 0.85;
     w[4 * N_STRUCT + 7] = 0.35;
     w[4 * N_STRUCT + 15] = 0.55;
-    w[4 * N_STRUCT + 20] = 0.30;
     w[5 * N_STRUCT + 5] = 0.20;
     w[5 * N_STRUCT + 8] = 0.35;
-    w[5 * N_STRUCT + 30] = 0.45;
-    w[5 * N_STRUCT + 31] = 0.45;
     w[6 * N_STRUCT + 16] = 0.95;
     w[7 * N_STRUCT + 11] = 0.95;
     w[8 * N_STRUCT + 23] = 1.0;
@@ -246,10 +258,6 @@ fn buildWPhiStruct() [D * N_STRUCT]f64 {
     w[12 * N_STRUCT + 27] = 1.0;
     w[13 * N_STRUCT + 28] = 1.0;
     w[14 * N_STRUCT + 3] = -1.0;
-    w[15 * N_STRUCT + 17] = 0.70;
-    w[15 * N_STRUCT + 29] = 0.40;
-    w[15 * N_STRUCT + 30] = 0.45;
-    w[15 * N_STRUCT + 31] = 0.55;
     return w;
 }
 
@@ -548,7 +556,7 @@ fn trainR3Encoder(
         v_bias = 0.999 * v_bias + 0.001 * g_bias * g_bias;
         enc.b_bias -= lr * (m_bias / c1) / (@sqrt(v_bias / c2) + 1e-8);
 
-        adamUpdateSlice(&enc.w_b_struct, &g_bs, &m_bs, &v_bs, lr, 4.0, ep, 4, 17);
+        adamUpdateSlice(&enc.w_b_struct, &g_bs, &m_bs, &v_bs, lr, 8.0, ep, 4, 17);
         adamUpdateSlice(&w_b_text, &g_bt, &m_bt, &v_bt, lr, 2.5, ep, 0, N_BUCKETS);
         adamUpdateSlice(alphas, g_a, m_a, v_a, lr * 1.5, 0.5, ep, 0, n_arms);
         adamUpdateSlice(scaf_off, g_s, m_s, v_s, lr * 1.2, 1.0, ep, 0, n_scaffolds);
@@ -1068,6 +1076,8 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
 
     var sp_s: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
     var sp_y: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
+    var sf_sp_s: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
+    var sf_sp_y: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
 
     for (0..N_FOLDS) |vf| {
         for (suite.tasks, 0..) |t, ti| train_mask[ti] = (t.fold != vf);
@@ -1085,7 +1095,8 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
             } else {
                 t_phis[ti] = enc.phiInt8(t);
                 t_diffs[ti] = enc.difficultyInt8(t);
-                var sfd: f64 = -enc.sf_bias - enc.sf_fam_off[t.family_idx];
+                // Strictly DEPLOYED silent-flaw difficulty (ZERO oracle sf_fam_off at train or test!)
+                var sfd: f64 = -enc.sf_bias;
                 for (0..D_SILENT) |k| {
                     t_sf_phis[ti][k] = t_phis[ti][SILENT_AXIS_INDICES[k]];
                     sfd -= enc.sf_w_axis[k] * t_sf_phis[ti][k];
@@ -1095,9 +1106,7 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
         }
         for (0..suite.arms.len) |a| {
             try fitArmMapDim(D1, tr_obs.items, a, t_phis, t_diffs, &prior_m, &prior_c, false, &c_means[a], &c_covs[a]);
-            if (!arm_only) {
-                try fitArmMapDim(DS1, tr_obs.items, a, t_sf_phis, t_sf_diffs, &prior_sf_m, &prior_sf_c, true, &s_means[a], &s_covs[a]);
-            }
+            try fitArmMapDim(DS1, tr_obs.items, a, t_sf_phis, t_sf_diffs, &prior_sf_m, &prior_sf_c, true, &s_means[a], &s_covs[a]);
         }
         for (suite.obs) |o| {
             if (suite.tasks[o.task_idx].fold != vf) continue;
@@ -1107,10 +1116,13 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
             const fi = suite.tasks[o.task_idx].family_idx;
             try sp_s[fi].append(arena, sc.p_pred);
             try sp_y[fi].append(arena, o.resolved);
-            if (!arm_only and (o.kind == .honest_fail or o.kind == .silent_flaw)) {
+            if (o.kind == .honest_fail or o.kind == .silent_flaw) {
                 const sfsc = try irt.scoreArm(&t_sf_phis[o.task_idx], t_sf_diffs[o.task_idx], &s_means[o.arm_idx], &s_covs[o.arm_idx], 1.25, 1.0);
+                const sy: f64 = if (o.kind == .silent_flaw) 1.0 else 0.0;
                 try sf_s.append(arena, sfsc.p_pred);
-                try sf_y.append(arena, if (o.kind == .silent_flaw) 1.0 else 0.0);
+                try sf_y.append(arena, sy);
+                try sf_sp_s[fi].append(arena, sfsc.p_pred);
+                try sf_sp_y[fi].append(arena, sy);
             }
         }
     }
@@ -1118,7 +1130,7 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
     const pass_auc = try computeRocAuc(arena, oof_s.items, oof_y.items);
     const ece = computeEce(oof_s.items, oof_y.items);
     try out.print("  {s:<32} n={d:<6} PassAUC={d:.4}  ECE={d:.4}", .{ label, oof_y.items.len, pass_auc, ece });
-    if (!arm_only and sf_y.items.len >= 20) {
+    if (sf_y.items.len >= 20) {
         const sf_auc = try computeRocAuc(arena, sf_s.items, sf_y.items);
         const sf_ece = computeEce(sf_s.items, sf_y.items);
         try out.print("  SilentFlaw|Fail AUC={d:.4} (ECE={d:.4}, n={d})", .{ sf_auc, sf_ece, sf_y.items.len });
@@ -1134,13 +1146,51 @@ fn evalJoint5Fold(arena: std.mem.Allocator, out: *Io.Writer, label: []const u8, 
         try out.print(" {s}={d:.3}", .{ fam_names[fi], auc });
     }
     try out.print("\n", .{});
-
-    if (dump_cal) {
-        try printQuantileBins(arena, out, "CAL_CLEAN", oof_s.items, oof_y.items, 8);
-        if (sf_y.items.len >= 20) {
-            try printQuantileBins(arena, out, "CAL_SILENT", sf_s.items, sf_y.items, 6);
+    try out.print("    per-split SilentAUC:", .{});
+    for (0..N_FAMILIES) |fi| {
+        if (sf_sp_y[fi].items.len >= 20) {
+            const sauc = try computeRocAuc(arena, sf_sp_s[fi].items, sf_sp_y[fi].items);
+            try out.print(" {s}={d:.3}", .{ fam_names[fi], sauc });
         }
     }
+    try out.print("\n", .{});
+
+    if (dump_cal) {
+        try printQuantileBins(arena, out, "CAL_CLEAN", oof_s.items, oof_y.items, 10);
+        if (sf_y.items.len >= 20) {
+            try printQuantileBins(arena, out, "CAL_SILENT", sf_s.items, sf_y.items, 10);
+        }
+    }
+}
+
+fn fit1dLaplace(bs: []const f64, ys: []const f64, prior_mean: f64, prior_var: f64) struct { mean: f64, variance: f64 } {
+    var a = prior_mean;
+    const pp = 1.0 / @max(1e-6, prior_var);
+    for (0..15) |_| {
+        var g = pp * (a - prior_mean);
+        var h = pp;
+        for (bs, ys) |b, y| {
+            const p = math.sigmoid(a - b);
+            g += p - y;
+            h += @max(1e-6, p * (1.0 - p));
+        }
+        const st = math.clampFinite(g / h, -2.0, 2.0);
+        a -= st;
+        if (@abs(st) < 1e-7) break;
+    }
+    var h = pp;
+    for (bs, ys) |b, _| {
+        const p = math.sigmoid(a - b);
+        h += @max(1e-6, p * (1.0 - p));
+    }
+    return .{ .mean = a, .variance = math.clampFinite(1.0 / h, 0.001, 4.0) };
+}
+
+fn margIrtRate(alpha: f64, variance: f64, b_dist: []const f64) f64 {
+    if (b_dist.len == 0) return math.probitMarginal(alpha, variance);
+    var sum: f64 = 0.0;
+    for (b_dist) |b| sum += math.probitMarginal(alpha - b, variance);
+    return sum / @as(f64, @floatFromInt(b_dist.len));
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -1179,110 +1229,222 @@ pub fn main(init: std.process.Init) !void {
         },
     );
 
-    try out.print("=== CDE-CORTEX-1 r3 ZIG 0.17.1 6-BENCHMARK ZERO-LEAKAGE EVALUATOR ===\n", .{});
+    try out.print("=== CDE-CORTEX-1 r3.4 ZIG 0.17.1 6-BENCHMARK ZERO-LEAKAGE EVALUATOR ===\n", .{});
     try out.print("Totals: {d} tasks, {d} arms, {d} outcomes across 6 public benchmarks (through Dec 2026)\n\n", .{
         joint.tasks.len, joint.arms.len, joint.obs.len,
     });
 
-    try out.print("--- 1. Strict 5-Fold Unseen-Repo Generalization (Exact Production 16-Axis r3 Schema) ---\n", .{});
+    try out.print("--- 1. Strict 5-Fold Unseen-Repo Generalization (Exact Production 16-Axis r3.4 Schema, Deployed Silent-Flaw) ---\n", .{});
     try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (Arm-only)", joint, true, false);
-    try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (r3 MIRT)", joint, false, dump_cal);
+    try evalJoint5Fold(arena, out, "JOINT 6-FAMILY (r3.4 MIRT)", joint, false, dump_cal);
     try out.print("\n", .{});
 
-    // --- 2. 12-Lab Leave-One-Lab-Out CAT Recovery (5-Fold Unseen-Repo Mean!) ---
-    try out.print("--- 2. 12-Lab Leave-One-Lab-Out CAT Recovery (Joint 6-Family, 5-Fold Unseen-Repo Mean) ---\n", .{});
+    // --- 2. 12-Lab Leave-One-Lab-Out Calibration-Bank Onboarding (5-Fold Unseen-Repo Mean) ---
+    // Calibrates the 12 probe-bank item difficulties b_bank ONLY from the other 11 labs on training
+    // repos; unseen test repos use ZERO empirical test-task info (only train-fold b_dist + text b(x)).
+    try out.print("--- 2. 12-Lab Leave-One-Lab-Out Calibration-Bank Onboarding (5-Fold Unseen-Repo Mean) ---\n", .{});
     const all_labs = [_][]const u8{
         "anthropic", "bytedance", "deepseek", "google", "meta", "minimax",
         "moonshot", "openai", "qwen", "xai", "xiaomi", "zhipu",
     };
 
     const train_mask = try arena.alloc(bool, joint.tasks.len);
-    const task_phis = try arena.alloc([D]f64, joint.tasks.len);
     const task_diffs = try arena.alloc(f64, joint.tasks.len);
 
     var err0_sum: f64 = 0.0;
-    var err12_sum: f64 = 0.0;
-    var auc12_sum: f64 = 0.0;
+    var beta_rand_sum: f64 = 0.0;
+    var irt_rand_sum: f64 = 0.0;
+    var beta_easy_sum: f64 = 0.0;
+    var irt_easy_sum: f64 = 0.0;
+    var beta_hard_sum: f64 = 0.0;
+    var irt_hard_sum: f64 = 0.0;
+    var auc_text_sum: f64 = 0.0;
     var labs_tested: f64 = 0.0;
 
+    const BankRec = struct { task_idx: usize, y0: f64, mean_y: f64, b_bank: f64, rand_key: u32 };
+
     for (all_labs) |held_lab| {
+        const arm_ys = try arena.alloc(f64, joint.arms.len);
+        const arm_yn = try arena.alloc(f64, joint.arms.len);
+
         var lab_err0: f64 = 0.0;
-        var lab_err12: f64 = 0.0;
-        var lab_auc12: f64 = 0.0;
+        var lab_beta_rand: f64 = 0.0;
+        var lab_irt_rand: f64 = 0.0;
+        var lab_beta_easy: f64 = 0.0;
+        var lab_irt_easy: f64 = 0.0;
+        var lab_beta_hard: f64 = 0.0;
+        var lab_irt_hard: f64 = 0.0;
+        var lab_auc: f64 = 0.0;
         var lab_trials: f64 = 0.0;
         var lab_arm_count: usize = 0;
 
         for (0..N_FOLDS) |vf| {
+            // Empirical-Bayes prior (mean, var) strictly over other-11-lab TRAIN folds (t.fold != vf)
+            var eb_sum: f64 = 0.0;
+            var eb_sq: f64 = 0.0;
+            var eb_n: f64 = 0.0;
+            @memset(arm_ys, 0.0);
+            @memset(arm_yn, 0.0);
+            for (joint.obs) |o| {
+                if (joint.tasks[o.task_idx].fold == vf) continue;
+                if (std.mem.eql(u8, joint.arms[o.arm_idx].lab, held_lab)) continue;
+                arm_ys[o.arm_idx] += o.resolved * o.inv_runs;
+                arm_yn[o.arm_idx] += o.inv_runs;
+            }
+            for (0..joint.arms.len) |a| {
+                if (std.mem.eql(u8, joint.arms[a].lab, held_lab) or arm_yn[a] < 12.0) continue;
+                const p = (arm_ys[a] + 1.0) / (arm_yn[a] + 2.0);
+                const lg = @log(p / (1.0 - p));
+                eb_sum += lg;
+                eb_sq += lg * lg;
+                eb_n += 1.0;
+            }
+            const eb_mean = if (eb_n > 0.0) eb_sum / eb_n else 0.0;
+            const eb_var = @max(0.5, if (eb_n > 1.0) (eb_sq / eb_n - eb_mean * eb_mean) else PRIOR_ALPHA_VAR);
+
             for (joint.tasks, 0..) |t, ti| train_mask[ti] = (t.fold != vf);
             var lolo_tr: std.ArrayList(Obs) = .empty;
+            const t_sum = try arena.alloc(f64, joint.tasks.len);
+            const t_cnt = try arena.alloc(f64, joint.tasks.len);
+            @memset(t_sum, 0.0);
+            @memset(t_cnt, 0.0);
             for (joint.obs) |o| {
                 if (joint.tasks[o.task_idx].fold == vf) continue;
                 if (std.mem.eql(u8, joint.arms[o.arm_idx].lab, held_lab)) continue;
                 try lolo_tr.append(arena, o);
+                t_sum[o.task_idx] += o.resolved * o.inv_runs;
+                t_cnt[o.task_idx] += o.inv_runs;
             }
             const enc = try trainR3Encoder(arena, joint.tasks, train_mask, lolo_tr.items, joint.arms.len, joint.n_scaffolds, false);
-            for (joint.tasks, 0..) |*t, ti| {
-                task_phis[ti] = enc.phiInt8(t);
-                task_diffs[ti] = enc.difficultyInt8(t);
+            for (joint.tasks, 0..) |*t, ti| task_diffs[ti] = enc.difficultyInt8(t);
+
+            // Train-only calibration-bank empirical difficulties centered per benchmark family (ZERO test info!)
+            var fam_b_sum: [N_FAMILIES]f64 = @splat(0.0);
+            var fam_b_cnt: [N_FAMILIES]f64 = @splat(0.0);
+            const raw_b = try arena.alloc(f64, joint.tasks.len);
+            @memset(raw_b, 0.0);
+            for (joint.tasks, 0..) |t, ti| {
+                if (t.fold == vf or t_cnt[ti] <= 0.0) continue;
+                const p = (t_sum[ti] + 1.0) / (t_cnt[ti] + 2.0);
+                raw_b[ti] = -@log(p / (1.0 - p));
+                fam_b_sum[t.family_idx] += raw_b[ti];
+                fam_b_cnt[t.family_idx] += 1.0;
+            }
+            const b_bank = try arena.alloc(f64, joint.tasks.len);
+            @memset(b_bank, 0.0);
+            var fam_b_dist: [N_FAMILIES]std.ArrayList(f64) = @splat(.empty);
+            for (joint.tasks, 0..) |t, ti| {
+                if (t.fold == vf or t_cnt[ti] <= 0.0) continue;
+                b_bank[ti] = raw_b[ti] - (fam_b_sum[t.family_idx] / @max(1.0, fam_b_cnt[t.family_idx]));
+                try fam_b_dist[t.family_idx].append(arena, b_bank[ti]);
             }
 
             var fold_arms: usize = 0;
             for (joint.arms, 0..) |arm, a| {
                 if (!std.mem.eql(u8, arm.lab, held_lab)) continue;
-
-                var cand_sum = try arena.alloc(f64, joint.tasks.len);
-                var cand_cnt = try arena.alloc(u32, joint.tasks.len);
-                var cand_y0 = try arena.alloc(f64, joint.tasks.len);
+                const cand_sum = try arena.alloc(f64, joint.tasks.len);
+                const cand_cnt = try arena.alloc(u32, joint.tasks.len);
+                const cand_y0 = try arena.alloc(f64, joint.tasks.len);
                 @memset(cand_sum, 0.0);
                 @memset(cand_cnt, 0);
                 @memset(cand_y0, 0.0);
-
+                var arm_fi: usize = 0;
                 for (joint.obs) |o| {
                     if (o.arm_idx != a) continue;
-                    // Pick fold-aligned run index when multiple runs exist so every fold uses a distinct probe draw
+                    arm_fi = joint.tasks[o.task_idx].family_idx;
                     if (cand_cnt[o.task_idx] == 0 or (cand_cnt[o.task_idx] == vf)) cand_y0[o.task_idx] = o.resolved;
                     cand_sum[o.task_idx] += o.resolved;
                     cand_cnt[o.task_idx] += 1;
                 }
 
-                var cand: std.ArrayList(CatTaskRec) = .empty;
-                var eval_recs: std.ArrayList(CatTaskRec) = .empty;
+                var cand: std.ArrayList(BankRec) = .empty;
+                var eval_recs: std.ArrayList(BankRec) = .empty;
                 for (joint.tasks, 0..) |t, ti| {
                     if (cand_cnt[ti] == 0) continue;
-                    const rec = CatTaskRec{
+                    const rec = BankRec{
                         .task_idx = ti,
                         .y0 = cand_y0[ti],
                         .mean_y = cand_sum[ti] / @as(f64, @floatFromInt(cand_cnt[ti])),
+                        .b_bank = b_bank[ti],
+                        .rand_key = 0,
                     };
-                    if (t.fold == vf) try eval_recs.append(arena, rec) else try cand.append(arena, rec);
+                    if (t.fold == vf) {
+                        try eval_recs.append(arena, rec);
+                    } else if (t_cnt[ti] > 0.0) {
+                        try cand.append(arena, rec);
+                    }
                 }
                 if (cand.items.len < 16 or eval_recs.items.len < 12) continue;
 
-                var m0: [D1]f64 = undefined;
-                var c0: [ULEN]f64 = undefined;
-                var m12: [D1]f64 = undefined;
-                var c12: [ULEN]f64 = undefined;
-                try runAdaptiveCat16(arena, cand.items, task_phis, task_diffs, 0, &m0, &c0);
-                try runAdaptiveCat16(arena, cand.items, task_phis, task_diffs, 12, &m12, &c12);
-
-                var t_sum: f64 = 0.0;
-                var pr0: f64 = 0.0;
-                var pr12: f64 = 0.0;
-                var s12: std.ArrayList(f64) = .empty;
-                var y12: std.ArrayList(f64) = .empty;
+                var true_sum: f64 = 0.0;
+                var s_txt: std.ArrayList(f64) = .empty;
+                var y_txt: std.ArrayList(f64) = .empty;
                 for (eval_recs.items) |r| {
-                    const sc0 = try irt.scoreArm(&task_phis[r.task_idx], task_diffs[r.task_idx], &m0, &c0, 1.5, 1.0);
-                    const sc12 = try irt.scoreArm(&task_phis[r.task_idx], task_diffs[r.task_idx], &m12, &c12, 1.5, 1.0);
-                    t_sum += r.mean_y;
-                    pr0 += sc0.p_pred;
-                    pr12 += sc12.p_pred;
-                    try s12.append(arena, sc12.p_pred);
-                    try y12.append(arena, r.y0);
+                    true_sum += r.mean_y;
+                    try s_txt.append(arena, -task_diffs[r.task_idx]);
+                    try y_txt.append(arena, r.y0);
                 }
-                const ne: f64 = @floatFromInt(eval_recs.items.len);
-                lab_err0 += @abs(pr0 / ne - t_sum / ne);
-                lab_err12 += @abs(pr12 / ne - t_sum / ne);
-                lab_auc12 += try computeRocAuc(arena, s12.items, y12.items);
+                const true_mean = true_sum / @as(f64, @floatFromInt(eval_recs.items.len));
+                const b_dist = fam_b_dist[arm_fi].items;
+                lab_err0 += @abs(0.5 - true_mean);
+                lab_auc += try computeRocAuc(arena, s_txt.items, y_txt.items);
+
+                // (A) 5 deterministic random 12-probe draws: Beta(1,1) vs IRT bank
+                var r_beta: f64 = 0.0;
+                var r_irt: f64 = 0.0;
+                for (0..5) |seed| {
+                    for (cand.items) |*rec| {
+                        var kb: [24]u8 = undefined;
+                        const ks = std.fmt.bufPrint(&kb, "{d}:{d}:{d}:{d}", .{ a, vf, seed, rec.task_idx }) catch "0";
+                        rec.rand_key = hash.fnv1a32(ks);
+                    }
+                    std.mem.sort(BankRec, cand.items, {}, struct {
+                        fn less(_: void, x: BankRec, y: BankRec) bool { return x.rand_key < y.rand_key; }
+                    }.less);
+                    var bs: [12]f64 = undefined;
+                    var ys: [12]f64 = undefined;
+                    var passes: f64 = 0.0;
+                    for (0..12) |k| {
+                        bs[k] = cand.items[k].b_bank;
+                        ys[k] = cand.items[k].y0;
+                        passes += ys[k];
+                    }
+                    r_beta += @abs((passes + 1.0) / 14.0 - true_mean);
+                    const fit = fit1dLaplace(&bs, &ys, eb_mean, eb_var);
+                    r_irt += @abs(margIrtRate(fit.mean, fit.variance, b_dist) - true_mean);
+                }
+                lab_beta_rand += r_beta / 5.0;
+                lab_irt_rand += r_irt / 5.0;
+
+                // (B) Shifted-difficulty probes: Easy-12 and Hard-12 sorted by b_bank
+                std.mem.sort(BankRec, cand.items, {}, struct {
+                    fn less(_: void, x: BankRec, y: BankRec) bool { return x.b_bank < y.b_bank; }
+                }.less);
+                var bs_e: [12]f64 = undefined;
+                var ys_e: [12]f64 = undefined;
+                var pe: f64 = 0.0;
+                for (0..12) |k| {
+                    bs_e[k] = cand.items[k].b_bank;
+                    ys_e[k] = cand.items[k].y0;
+                    pe += ys_e[k];
+                }
+                const fit_e = fit1dLaplace(&bs_e, &ys_e, eb_mean, eb_var);
+                lab_beta_easy += @abs((pe + 1.0) / 14.0 - true_mean);
+                lab_irt_easy += @abs(margIrtRate(fit_e.mean, fit_e.variance, b_dist) - true_mean);
+
+                var bs_h: [12]f64 = undefined;
+                var ys_h: [12]f64 = undefined;
+                var ph: f64 = 0.0;
+                const n_cand = cand.items.len;
+                for (0..12) |k| {
+                    bs_h[k] = cand.items[n_cand - 12 + k].b_bank;
+                    ys_h[k] = cand.items[n_cand - 12 + k].y0;
+                    ph += ys_h[k];
+                }
+                const fit_h = fit1dLaplace(&bs_h, &ys_h, eb_mean, eb_var);
+                lab_beta_hard += @abs((ph + 1.0) / 14.0 - true_mean);
+                lab_irt_hard += @abs(margIrtRate(fit_h.mean, fit_h.variance, b_dist) - true_mean);
+
                 lab_trials += 1.0;
                 fold_arms += 1;
             }
@@ -1290,21 +1452,37 @@ pub fn main(init: std.process.Init) !void {
         }
         if (lab_trials > 0.0) {
             const e0 = lab_err0 / lab_trials;
-            const e12 = lab_err12 / lab_trials;
-            const a12 = lab_auc12 / lab_trials;
+            const br = lab_beta_rand / lab_trials;
+            const ir = lab_irt_rand / lab_trials;
+            const be = lab_beta_easy / lab_trials;
+            const ie = lab_irt_easy / lab_trials;
+            const bh = lab_beta_hard / lab_trials;
+            const ih = lab_irt_hard / lab_trials;
+            const at = lab_auc / lab_trials;
             err0_sum += e0;
-            err12_sum += e12;
-            auc12_sum += a12;
+            beta_rand_sum += br;
+            irt_rand_sum += ir;
+            beta_easy_sum += be;
+            irt_easy_sum += ie;
+            beta_hard_sum += bh;
+            irt_hard_sum += ih;
+            auc_text_sum += at;
             labs_tested += 1.0;
-            try out.print("  Held-out lab: {s:<12} ({d:2} arms)  K=0 Err={d:5.1}%  ->  K=12 Err={d:5.1}%  AUC={d:.3}\n", .{
-                held_lab, lab_arm_count, 100.0 * e0, 100.0 * e12, a12,
+            try out.print("  Held-out lab: {s:<12} ({d:2} arms)  K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
+                held_lab, lab_arm_count, 100.0 * e0, 100.0 * br, 100.0 * ir, 100.0 * be, 100.0 * ie, 100.0 * bh, 100.0 * ih, at,
             });
         }
     }
-    try out.print("  12-LAB MEAN:                        K=0 Err={d:5.1}%  ->  K=12 Err={d:5.1}%  AUC={d:.3}\n", .{
-        100.0 * err0_sum / @max(1.0, labs_tested),
-        100.0 * err12_sum / @max(1.0, labs_tested),
-        auc12_sum / @max(1.0, labs_tested),
+    const lt = @max(1.0, labs_tested);
+    try out.print("  12-LAB MEAN:                        K=0(50%)={d:5.1}%  Rand12: Beta={d:4.1}% IRT={d:4.1}%  Easy12: Beta={d:4.1}% IRT={d:4.1}%  Hard12: Beta={d:4.1}% IRT={d:4.1}%  TextAUC={d:.3}\n", .{
+        100.0 * err0_sum / lt,
+        100.0 * beta_rand_sum / lt,
+        100.0 * irt_rand_sum / lt,
+        100.0 * beta_easy_sum / lt,
+        100.0 * irt_easy_sum / lt,
+        100.0 * beta_hard_sum / lt,
+        100.0 * irt_hard_sum / lt,
+        auc_text_sum / lt,
     });
 
     try out.flush();

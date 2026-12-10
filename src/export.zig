@@ -1,9 +1,9 @@
-//! Public-only v1 artifact exporter (`r3`) for the universal Bayesian IRT router.
+//! Public-only v1 artifact exporter (`r3.4`) for the universal Bayesian IRT router.
 //! Zero runtime or framework-specific dependencies: reads ONLY public benchmark
 //! caches (`./.cache/{swebench,tb2,msb,swe-rebench,longtail,lhtb}-{tasks,outcomes}.jsonl`),
-//! trains the 16-axis interpretable + sparse-hashed MIRT encoder with task-equalized
-//! Adam optimization, learned 3-class silent-flaw head, and equated 14-lab frontier arm
-//! posteriors, and emits:
+//! trains the 16-axis interpretable + binary-TF sparse-hashed MIRT encoder with
+//! task-equalized Adam optimization, learned 3-class silent-flaw head, and equated
+//! 15-provider frontier arm posteriors, and emits:
 //!   - `<out_dir>/router-encoder.json`
 //!   - `<out_dir>/router-arms.json`
 
@@ -28,7 +28,7 @@ const N_FAMILIES: usize = 8;
 const PRIOR_ALPHA_VAR: f64 = 1.50;
 const PRIOR_AXIS_VARS = [D]f64{
     0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004, 0.004,
-    0.12,  0.12,  0.12,  0.12,  0.12,  0.12,  0.004, 0.004,
+    0.03,  0.03,  0.03,  0.03,  0.03,  0.03,  0.004, 0.004,
 };
 const SILENT_ALPHA_VAR: f64 = 0.85;
 const SILENT_AXIS_VAR: f64 = 0.03;
@@ -111,12 +111,21 @@ const Obs = struct {
     cost_usd: f64,
 };
 
-fn containsAnyCi(haystack: []const u8, needles: []const []const u8) f64 {
+inline fn isWordChar(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_';
+}
+
+/// ASCII case-insensitive word-boundary keyword matcher (canonical across Zig, Python, JS).
+fn containsAnyWordCi(haystack: []const u8, needles: []const []const u8) f64 {
     for (needles) |needle| {
         if (needle.len == 0 or needle.len > haystack.len) continue;
+        const left_word = isWordChar(needle[0]);
+        const right_word = isWordChar(needle[needle.len - 1]);
         var i: usize = 0;
         const limit = haystack.len - needle.len + 1;
         while (i < limit) : (i += 1) {
+            if (left_word and i > 0 and isWordChar(haystack[i - 1])) continue;
+            if (right_word and i + needle.len < haystack.len and isWordChar(haystack[i + needle.len])) continue;
             var matched = true;
             for (0..needle.len) |j| {
                 const c = haystack[i + j];
@@ -142,7 +151,20 @@ fn eqlIgnoreCaseAscii(a: []const u8, b: []const u8) bool {
     return true;
 }
 
-/// Exact 32-feature schema matching SPEC.md §3.2 and pi-router-features.cjs (r3).
+/// Byte count ignoring tails of identical 1-byte or alternating 2-byte runs longer than 16.
+fn effectiveLen(raw: []const u8) usize {
+    var total: usize = 0;
+    var run1: usize = 0;
+    var run2: usize = 0;
+    for (raw, 0..) |c, idx| {
+        run1 = if (idx >= 1 and c == raw[idx - 1]) run1 + 1 else 1;
+        run2 = if (idx >= 2 and c == raw[idx - 2]) run2 + 1 else 1;
+        if (run1 <= 16 and run2 <= 16) total += 1;
+    }
+    return total;
+}
+
+/// Canonical 32-feature structured extractor (shared across Zig, Python, JS).
 fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     var f: [N_STRUCT]f64 = @splat(0.0);
     const capped = if (text.len > hash.MAX_BRIEF_BYTES) text[0..hash.MAX_BRIEF_BYTES] else text;
@@ -189,21 +211,21 @@ fn extractStructured32(text: []const u8, lang: []const u8) [N_STRUCT]f64 {
     f[1] = 1.0; // reversible_write
     f[2] = 0.0; // irreversible_or_shell
     f[3] = 0.65; // verifierStrength
-    f[4] = @log(1.0 + @as(f64, @floatFromInt(capped.len)));
+    const eff_len = effectiveLen(capped);
+    f[4] = @log(1.0 + @as(f64, @floatFromInt(eff_len)));
     f[5] = @log(1.0 + @as(f64, @floatFromInt(lines)));
     f[6] = @log(1.0 + @as(f64, @floatFromInt(code_blocks)));
     f[7] = @log(1.0 + @as(f64, @floatFromInt(paths_capped)));
     f[8] = @log(1.0 + @as(f64, @floatFromInt(@min(checklist, 64))));
-    f[9] = containsAnyCi(capped, &.{ "unsafe", "ffi", "extern \"c\"", "raw pointer", "allocator", "mmap", "lifetime", "segfault", "buffer", "overflow", "memory", "pointer" });
-    f[10] = containsAnyCi(capped, &.{ "mutex", "atomic", "lock-free", "deadlock", "race", "async", "concurrent", "thread", "signal", "timeout", "parallel" });
-    f[11] = containsAnyCi(capped, &.{ "wgsl", "cuda", "spir-v", "shader", "kernel", "simd", "avx", "fft", "matrix", "tensor", "algorithm", "complexity", "optimize" });
-    f[12] = containsAnyCi(capped, &.{ "auth", "crypto", "cipher", "sandbox", "permission", "privilege", "inject", "escape", "vulnerability", "sanitize", "certificate" });
-    f[13] = containsAnyCi(capped, &.{ "parser", "parse", "ast", "generic", "template", "compiler", "macro", "schema", "typecheck", "typeerror" });
-    // r3: strictly unambiguous mechanical chore phrases (never bare "format", "watch", "poll", "rename", "lint")
-    f[14] = containsAnyCi(capped, &.{ "ci status", "tail log", "wait for ci", "poll status", "boilerplate", "normalize csv", ".env.example", "run formatter", "auto-format" });
-    f[15] = containsAnyCi(capped, &.{ "find all callers", "trace ", "summarize", "inspect", "explain", "where is", "audit" });
-    const amb_kw = containsAnyCi(capped, &.{ "redesign", "architect", "architecture", "improve", "refactor the", "best approach", "strategy" });
-    const raw_amb = 0.5 * amb_kw + (if (paths_capped == 0) @as(f64, 0.35) else 0.0) + (if (checklist == 0 and code_blocks == 0 and capped.len < 180) @as(f64, 0.25) else 0.0);
+    f[9] = containsAnyWordCi(capped, &.{ "unsafe", "ffi", "extern \"c\"", "raw pointer", "transmute", "allocator", "mmap", "lifetime", "lifetimes", "borrow checker", "segfault", "use-after-free", "buffer", "overflow", "memory", "pointer", "pointers" });
+    f[10] = containsAnyWordCi(capped, &.{ "mutex", "atomic", "atomics", "lock-free", "deadlock", "deadlocks", "race", "race condition", "data race", "async", "await", "concurrent", "concurrency", "semaphore", "thread", "threads", "signal", "timeout", "timeouts", "parallel" });
+    f[11] = containsAnyWordCi(capped, &.{ "wgsl", "cuda", "spir-v", "shader", "shaders", "kernel", "kernels", "simd", "avx", "fft", "matrix", "tensor", "tensors", "algorithm", "algorithms", "complexity", "optimize", "optimization" });
+    f[12] = containsAnyWordCi(capped, &.{ "auth", "oauth", "jwt", "authentication", "authorize", "authorization", "crypto", "cipher", "sandbox", "permission", "permissions", "privilege", "injection", "sandbox escape", "shell escape", "vulnerability", "vulnerabilities", "sanitize", "certificate", "credential", "credentials", "csrf", "xss" });
+    f[13] = containsAnyWordCi(capped, &.{ "parser", "parsers", "parse", "parsing", "ast", "lexer", "grammar", "generic", "generics", "template", "templates", "compiler", "macro", "macros", "schema", "typecheck", "typeerror" });
+    f[14] = containsAnyWordCi(capped, &.{ "ci status", "tail log", "wait for ci", "poll status", "boilerplate", "normalize csv", ".env.example", "run formatter", "auto-format" });
+    f[15] = containsAnyWordCi(capped, &.{ "find all callers", "call graph", "read-only", "summarize", "inspect", "explain", "where is", "audit" });
+    const amb_kw = containsAnyWordCi(capped, &.{ "redesign", "architect", "architecture", "improve", "refactor the", "best approach", "strategy" });
+    const raw_amb = 0.5 * amb_kw + (if (paths_capped == 0) @as(f64, 0.35) else 0.0) + (if (checklist == 0 and code_blocks == 0 and eff_len < 180) @as(f64, 0.25) else 0.0);
     f[16] = @min(1.0, raw_amb);
     f[17] = 0.0; // priorFailedCount
 
@@ -604,7 +626,7 @@ pub fn main(init: std.process.Init) !void {
     var lab_set: std.StringHashMapUnmanaged(void) = .empty;
     for (arms) |a| try lab_set.put(arena, a.provider, {});
 
-    try out.print("Public-only r3 exporter loaded: {d} tasks, {d} canonical arms ({d} labs), {d} outcomes across 6 benchmark families\n", .{
+    try out.print("Public-only r3.4 exporter loaded: {d} tasks, {d} canonical arms ({d} providers), {d} outcomes across 6 benchmark families\n", .{
         tasks.len, arms.len, lab_set.count(), obs.len,
     });
 
@@ -712,7 +734,7 @@ pub fn main(init: std.process.Init) !void {
         v_bias = 0.999 * v_bias + 0.001 * g_bias * g_bias;
         b_bias -= lr * (m_bias / c1) / (@sqrt(v_bias / c2) + 1e-8);
 
-        adamUpdateSlice(&w_b_struct, &g_b_struct, &m_bs, &v_bs, lr, 4.0, ep, 4, 17);
+        adamUpdateSlice(&w_b_struct, &g_b_struct, &m_bs, &v_bs, lr, 8.0, ep, 4, 17);
         adamUpdateSlice(&w_b_text, &g_b_text, &m_bt, &v_bt, lr, 2.5, ep, 0, N_BUCKETS);
         adamUpdateSlice(alphas, g_alpha, m_a, v_a, lr * 1.5, 0.5, ep, 0, arms.len);
         adamUpdateSlice(scaf_off, g_scaf, m_s, v_s, lr * 1.2, 1.0, ep, 0, n_scaffolds);
@@ -742,35 +764,28 @@ pub fn main(init: std.process.Init) !void {
     for (0..N_FAMILIES) |fi| fam_off[fi] -= modern_fam_mean;
     b_bias -= modern_fam_mean;
 
-    // 4. Interpretable 16-axis structured anchors + Adam-learned sparse text residuals on axes 0..7
+    // 4. Interpretable 16-axis structured anchors + Adam-learned sparse text residuals on axes 0..7.
+    // Only slots observed in public training data receive non-zero weights; runtime-only slots
+    // (0, 2, 17..21, 29..31) stay 0.0 until trained on real local telemetry (no invented constants!).
     var w_phi_struct: [D * N_STRUCT]f64 = @splat(0.0);
     // Axis 0: reasoning_depth
     w_phi_struct[0 * N_STRUCT + 4] = 0.25;
     w_phi_struct[0 * N_STRUCT + 6] = 0.25;
     w_phi_struct[0 * N_STRUCT + 11] = 0.45;
     w_phi_struct[0 * N_STRUCT + 13] = 0.45;
-    w_phi_struct[0 * N_STRUCT + 19] = 0.40;
     // Axis 1: systems_unsafe
     w_phi_struct[1 * N_STRUCT + 9] = 0.90;
     w_phi_struct[1 * N_STRUCT + 12] = 0.45;
-    w_phi_struct[1 * N_STRUCT + 21] = 0.55;
     // Axis 2: concurrency_state
     w_phi_struct[2 * N_STRUCT + 10] = 0.95;
-    w_phi_struct[2 * N_STRUCT + 21] = 0.45;
     // Axis 3: multi_file_coupling
     w_phi_struct[3 * N_STRUCT + 7] = 0.45;
-    w_phi_struct[3 * N_STRUCT + 18] = 0.20;
-    w_phi_struct[3 * N_STRUCT + 20] = 0.40;
-    // Axis 4: repo_nav_scale (includes read-only recon)
-    w_phi_struct[4 * N_STRUCT + 0] = 0.85;
+    // Axis 4: repo_nav_scale
     w_phi_struct[4 * N_STRUCT + 7] = 0.35;
     w_phi_struct[4 * N_STRUCT + 15] = 0.55;
-    w_phi_struct[4 * N_STRUCT + 20] = 0.30;
     // Axis 5: tool_discipline
     w_phi_struct[5 * N_STRUCT + 5] = 0.20;
     w_phi_struct[5 * N_STRUCT + 8] = 0.35;
-    w_phi_struct[5 * N_STRUCT + 30] = 0.45;
-    w_phi_struct[5 * N_STRUCT + 31] = 0.45;
     // Axis 6: spec_ambiguity
     w_phi_struct[6 * N_STRUCT + 16] = 0.95;
     // Axis 7: algo_math_gpu
@@ -782,13 +797,9 @@ pub fn main(init: std.process.Init) !void {
     w_phi_struct[11 * N_STRUCT + 26] = 1.0; // lang_python
     w_phi_struct[12 * N_STRUCT + 27] = 1.0; // lang_go_shell
     w_phi_struct[13 * N_STRUCT + 28] = 1.0; // lang_jvm (java/kotlin/scala/gpu_shader)
-    // Axis 14: verifier_weakness (1 - verifierStrength)
+    // Axis 14: verifier_weakness (-verifierStrength, feeds silent-flaw monotonicity)
     w_phi_struct[14 * N_STRUCT + 3] = -1.0;
-    // Axis 15: retry_hardness
-    w_phi_struct[15 * N_STRUCT + 17] = 0.70;
-    w_phi_struct[15 * N_STRUCT + 29] = 0.40;
-    w_phi_struct[15 * N_STRUCT + 30] = 0.45;
-    w_phi_struct[15 * N_STRUCT + 31] = 0.55;
+    // Axis 15: retry_hardness (all zero until trained on retry/session-trajectory data)
 
     var w_phi_text: [D * N_BUCKETS]f64 = @splat(0.0);
     var m_pt: [ACTIVE_TEXT_AXES * N_BUCKETS]f64 = @splat(0.0);
@@ -849,17 +860,8 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    // Principled runtime Channel 1/2/3 difficulty priors ONLY on zero-variance runtime-only features.
-    // Never overwrite learned f[14] (mechanical_ops) with a huge negative constant!
-    w_b_struct[0] = -0.35; // read_only is easier than write
-    w_b_struct[2] = 0.20; // irreversible/unisolated shell
-    w_b_struct[17] = 0.40; // priorFailedCount
-    w_b_struct[18] = 0.08; // targetLoc
-    w_b_struct[19] = 0.20; // branchDensity
-    w_b_struct[21] = 0.20; // unsafeCount + concurrencyCount
-    w_b_struct[29] = 0.20; // ctxFillRatio
-    w_b_struct[30] = 0.30; // tool/test/guardian error streaks
-    w_b_struct[31] = 0.35; // file edit thrash + escalations
+    // Untrained runtime-only slots (0, 2, 17..21, 29..31) remain strictly 0.0 in w_b_struct
+    // so shipped difficulty b(x) contains ZERO uncalibrated hand-set weights.
 
     // 5. Quantize text weights to int8 (exact parity with wasm router_project_phi)
     var w_b_text_i8: [N_BUCKETS]i8 = @splat(0);
@@ -919,7 +921,10 @@ pub fn main(init: std.process.Init) !void {
     //     artifacts identically to the clean-pass head so hidden-test SWE-bench harnesses
     //     (87-93% silent|fail) do not poison per-arm silent-flaw posteriors!
     var sf_bias: f64 = 0.0;
-    const sf_kappa_verifier: f64 = 3.00;
+    // Verifier strength is already carried monotonically via phi[14] (-verifier_strength)
+    // and sf_w_axis[7] >= 0.35; keep kappaVerifier = 0.0 so shipped scores are never shifted
+    // by an unfitted constant offset relative to training calibration.
+    const sf_kappa_verifier: f64 = 0.0;
     var sf_w_axis: [D_SILENT]f64 = @splat(0.0);
     var sf_fam_off: [N_FAMILIES]f64 = @splat(0.0);
     const sf_scaf_off = try arena.alloc(f64, n_scaffolds);
@@ -1049,7 +1054,7 @@ pub fn main(init: std.process.Init) !void {
     for (1..DS1) |i| prior_sf_cov[math.upperIndex(DS1, i, i)] = SILENT_AXIS_VAR;
 
     // 8. Serialize `<out_dir>/router-encoder.json`
-    const encoder_id = "coding-agent-v1-public-2026-r3.1";
+    const encoder_id = "coding-agent-v1-public-2026-r3.4";
     var enc_buf: std.ArrayList(u8) = .empty;
     try enc_buf.appendSlice(arena, "{\n");
     try enc_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
@@ -1098,9 +1103,9 @@ pub fn main(init: std.process.Init) !void {
     try enc_buf.appendSlice(arena, "\n  },\n");
 
     try enc_buf.appendSlice(arena, "  \"resourceBase\": {\n");
-    try enc_buf.appendSlice(arena, "    \"baseLogInTokens\": 10.59663,\n");
-    try enc_buf.appendSlice(arena, "    \"baseLogOutTokens\": 8.29405,\n");
-    try enc_buf.appendSlice(arena, "    \"baseLogCacheTokens\": 11.69525,\n");
+    try enc_buf.appendSlice(arena, "    \"baseLogInTokens\": 11.48232,\n");
+    try enc_buf.appendSlice(arena, "    \"baseLogOutTokens\": 9.55443,\n");
+    try enc_buf.appendSlice(arena, "    \"baseLogCacheTokens\": 14.01066,\n");
     try enc_buf.appendSlice(arena, "    \"baseLogWallMs\": 10.71442\n");
     try enc_buf.appendSlice(arena, "  },\n");
 
@@ -1125,11 +1130,12 @@ pub fn main(init: std.process.Init) !void {
     try enc_buf.appendSlice(arena, "  },\n");
 
     try enc_buf.appendSlice(arena, "  \"policyDefaults\": {\n");
-    try enc_buf.appendSlice(arena, "    \"lambdaCost\": 1.0,\n");
-    try enc_buf.appendSlice(arena, "    \"lambdaTimePerMin\": 0.15,\n");
+    try enc_buf.appendSlice(arena, "    \"lambdaCost\": 0.10,\n");
+    try enc_buf.appendSlice(arena, "    \"lambdaTimePerMin\": 0.0,\n");
     try enc_buf.appendSlice(arena, "    \"verifierEscapeRate\": 0.03,\n");
-    try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrSameLab\": 0.80,\n");
+    try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrSameLab\": 0.72,\n");
     try enc_buf.appendSlice(arena, "    \"cascadeLatentCorrCrossLab\": 0.66,\n");
+    try enc_buf.appendSlice(arena, "    \"cascadeFailCostMult\": 1.20,\n");
     try enc_buf.appendSlice(arena, "    \"driftStaleDays\": 30,\n");
     try enc_buf.appendSlice(arena, "    \"driftVarPer30d\": 0.15\n");
     try enc_buf.appendSlice(arena, "  }\n}\n");
@@ -1139,7 +1145,7 @@ pub fn main(init: std.process.Init) !void {
     try arms_buf.appendSlice(arena, "{\n");
     try arms_buf.appendSlice(arena, "  \"schemaVersion\": 1,\n");
     try arms_buf.appendSlice(arena, try std.fmt.allocPrint(arena, "  \"encoderId\": \"{s}\",\n", .{encoder_id}));
-    try arms_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks across 14+ labs (through Dec 2026); zero private or personal data\",\n");
+    try arms_buf.appendSlice(arena, "  \"provenance\": \"100% public benchmarks across 15 providers (through Dec 2026); zero private or personal data\",\n");
     try arms_buf.appendSlice(arena, "  \"arms\": {\n");
 
     var exported_count: usize = 0;

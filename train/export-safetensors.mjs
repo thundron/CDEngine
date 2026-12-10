@@ -12,8 +12,105 @@
 //               plus optional "__metadata__" with string-only values
 //   [8+N..EOF)  contiguous little-endian packed raw tensor bytes
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+
+// Approximate public API list prices (USD per 1M tokens) dated 2026-12-10,
+// aligned with train/eval-baselines.mjs. `estCostPerTaskUsd` uses the exact
+// measured per-trajectory medians across all 27,299 runs in
+// .cache/swe-rebench-outcomes.jsonl: 96,986 uncached input + 1,215,488 cached
+// input + 14,107 output tokens (76-arm catalog mean $0.73/task).
+// Consumers match the longest prefix of an arm key (minus ":effort"), else "default".
+const MEDIAN_UNCACHED_IN = 96_986;
+const MEDIAN_CACHED_IN = 1_215_488;
+const MEDIAN_OUTPUT = 14_107;
+function p(input, output, cachedInput) {
+	const est = (MEDIAN_UNCACHED_IN * input + MEDIAN_CACHED_IN * cachedInput + MEDIAN_OUTPUT * output) / 1_000_000;
+	return { input, output, cachedInput, estCostPerTaskUsd: Number(est.toFixed(4)) };
+}
+const REFERENCE_PRICES = {
+	asOf: "2026-12-10",
+	unit: "usd_per_1m_tokens",
+	tokenBundle: {
+		uncachedInput: MEDIAN_UNCACHED_IN,
+		cachedInput: MEDIAN_CACHED_IN,
+		output: MEDIAN_OUTPUT,
+		source: "exact medians across 27,299 trajectories in .cache/swe-rebench-outcomes.jsonl",
+	},
+	note: "Analyst estimates of public API list prices (aligned with train/eval-baselines.mjs); estCostPerTaskUsd = (96,986 uncached in + 1,215,488 cached in + 14,107 out) / 1M (exact SWE-rebench medians, 76-arm catalog mean $0.73/task). Pass live provider costs via route(..., costs=...) in production.",
+	models: {
+		"anthropic/claude-3-5-sonnet": p(3.0, 15.0, 0.3),
+		"anthropic/claude-3.7-sonnet": p(3.0, 15.0, 0.3),
+		"anthropic/claude-fable-5": p(15.0, 75.0, 1.5),
+		"anthropic/claude-haiku-4-5": p(1.0, 5.0, 0.1),
+		"anthropic/claude-opus-4-5": p(5.0, 25.0, 0.5),
+		"anthropic/claude-opus-4-6": p(5.0, 25.0, 0.5),
+		"anthropic/claude-opus-4-7": p(5.0, 25.0, 0.5),
+		"anthropic/claude-opus-4-8": p(5.0, 25.0, 0.5),
+		"anthropic/claude-opus-5": p(5.0, 25.0, 0.5),
+		"anthropic/claude-opus-5-5": p(5.0, 25.0, 0.5),
+		"anthropic/claude-sonnet-4-5": p(3.0, 15.0, 0.3),
+		"anthropic/claude-sonnet-4-6": p(3.0, 15.0, 0.3),
+		"anthropic/claude-sonnet-5": p(3.0, 15.0, 0.3),
+		"bytedance/doubao-1.5-pro": p(0.8, 2.0, 0.16),
+		"bytedance/doubao-1.5-thinking": p(1.0, 3.0, 0.2),
+		"bytedance/doubao-seed-2.1-pro": p(1.0, 3.5, 0.2),
+		"cursor/composer-2.5": p(1.5, 6.0, 0.15),
+		"deepseek/deepseek-r1": p(0.55, 2.19, 0.14),
+		"deepseek/deepseek-v3": p(0.28, 0.42, 0.028),
+		"deepseek/deepseek-v3.2": p(0.28, 0.42, 0.028),
+		"deepseek/deepseek-v4-flash": p(0.14, 0.28, 0.014),
+		"deepseek/deepseek-v4-pro": p(0.55, 2.2, 0.055),
+		"deepseek/deepseek-v4.1-flash": p(0.14, 0.28, 0.014),
+		"google/gemini-2.5-pro": p(1.25, 10.0, 0.125),
+		"google/gemini-3-flash": p(0.5, 3.0, 0.05),
+		"google/gemini-3-pro": p(2.0, 12.0, 0.2),
+		"google/gemini-3.1-pro": p(2.0, 12.0, 0.2),
+		"google/gemini-3.5-flash": p(0.5, 3.0, 0.05),
+		"google/gemini-3.8-flash": p(0.5, 3.0, 0.05),
+		"google/gemma-4-31b-it": p(0.1, 0.3, 0.01),
+		"meta/llama-4-maverick": p(0.2, 0.6, 0.05),
+		"minimax/minimax-m2.5": p(0.3, 1.2, 0.03),
+		"minimax/minimax-m3": p(0.3, 1.2, 0.03),
+		"moonshot/kimi-k2.5": p(0.6, 2.5, 0.15),
+		"moonshot/kimi-k2.6": p(0.6, 2.5, 0.15),
+		"moonshot/kimi-k3": p(0.6, 2.5, 0.15),
+		"moonshot/kimi-k3.1-pro": p(1.0, 4.0, 0.2),
+		"openai/gpt-4o-1120": p(2.5, 10.0, 1.25),
+		"openai/gpt-5-mini": p(0.25, 2.0, 0.025),
+		"openai/gpt-5.2": p(1.75, 14.0, 0.175),
+		"openai/gpt-5.2-codex": p(1.75, 14.0, 0.175),
+		"openai/gpt-5.3-codex": p(1.75, 14.0, 0.175),
+		"openai/gpt-5.4": p(2.5, 15.0, 0.25),
+		"openai/gpt-5.5": p(3.0, 20.0, 0.3),
+		"openai/gpt-5.6-luna": p(0.25, 2.0, 0.025),
+		"openai/gpt-5.6-sol": p(1.75, 14.0, 0.175),
+		"openai/gpt-6-astra": p(3.0, 24.0, 0.3),
+		"openai/gpt-6.1-sol": p(2.5, 20.0, 0.25),
+		"openai/o1": p(15.0, 60.0, 7.5),
+		"openai/o3-mini": p(1.1, 4.4, 0.55),
+		"poolside/laguna-m.1": p(1.5, 6.0, 0.15),
+		"qwen/qwen2.5-72b-instruct": p(0.3, 1.2, 0.03),
+		"qwen/qwen3.5-35b-a3b": p(0.2, 0.8, 0.04),
+		"qwen/qwen3.5-397b-a17b": p(0.6, 2.4, 0.06),
+		"qwen/qwen3.6-27b": p(0.3, 1.2, 0.06),
+		"qwen/qwen3.6-35b-a3b": p(0.25, 1.0, 0.05),
+		"qwen/qwen3.8-27b": p(0.3, 1.2, 0.06),
+		"qwen/qwen3.8-max": p(0.8, 3.2, 0.08),
+		"tencent/hunyuan-hy4": p(0.8, 2.4, 0.16),
+		"xai/grok-4.5": p(2.0, 10.0, 0.5),
+		"xai/grok-4.6": p(2.5, 12.0, 0.6),
+		"xiaomi/mimo-v2.5-pro": p(0.4, 1.6, 0.08),
+		"zhipu/glm-4.7": p(0.6, 2.2, 0.11),
+		"zhipu/glm-5": p(0.8, 2.6, 0.15),
+		"zhipu/glm-5.1": p(0.8, 2.6, 0.15),
+		"zhipu/glm-5.2": p(1.0, 3.2, 0.2),
+		"zhipu/glm-5.3": p(1.0, 3.2, 0.2),
+		"zhipu/glm-5.3-flash": p(0.3, 1.2, 0.06),
+		default: p(1.0, 5.0, 0.1),
+	},
+};
 
 function packF64(values) {
 	const buf = Buffer.allocUnsafe(values.length * 8);
@@ -122,11 +219,21 @@ export function exportPackSafetensors(packDir) {
 	const stPath = join(dir, "model.safetensors");
 	writeFileSync(stPath, stBytes);
 
+	const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+	const wasmPath = join(dir, "router-core.wasm");
+	const contentHashes = {
+		weightsSha256: sha256(stBytes),
+		wasmSha256: existsSync(wasmPath) ? sha256(readFileSync(wasmPath)) : null,
+		encoderSha256: sha256(readFileSync(join(dir, "router-encoder.json"))),
+		armsSha256: sha256(readFileSync(join(dir, "router-arms.json"))),
+	};
+
 	const config = {
 		model_type: "cdengine_bayesian_mirt",
 		schemaVersion: encoder.schemaVersion,
 		packId: encoder.packId,
 		encoderId: encoder.encoderId,
+		contentHashes,
 		provenance: encoder.provenance,
 		axes: encoder.axes,
 		dimensions: encoder.dimensions,
@@ -143,6 +250,7 @@ export function exportPackSafetensors(packDir) {
 		effortShifts: encoder.neutralPrior.effortShifts,
 		resourceOffsets: encoder.neutralPrior.resourceOffsets,
 		policyDefaults: encoder.policyDefaults,
+		referencePrices: REFERENCE_PRICES,
 		arms: armsMeta,
 	};
 	const cfgPath = join(dir, "config.json");

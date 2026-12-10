@@ -140,7 +140,7 @@ async function fetchSweBench(force) {
 					lab,
 					model_id: modelId,
 					resolved,
-					outcome: resolved ? "clean_pass" : (apiCalls <= 1 ? "honest_fail" : "silent_flaw"),
+					outcome: resolved ? "clean_pass" : (apiCalls <= 1 ? "honest_fail" : "failed_attempt"),
 					api_calls: apiCalls,
 					cost_usd: Number.isFinite(cost) ? cost : 0,
 				});

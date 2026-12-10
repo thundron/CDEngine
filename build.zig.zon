@@ -1,13 +1,13 @@
 .{
-    .name = .pi_router,
+    .name = .cdengine,
     .version = "0.1.0",
-    .fingerprint = 0xf883a633d0793d83,
+    .fingerprint = 0x1dd5abe94606f6df,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{
         "build.zig",
         "build.zig.zon",
         "src",
-        "SPEC.md",
+        "README.md",
     },
 }

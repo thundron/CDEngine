@@ -49,8 +49,47 @@ inline fn accumulateHash(buckets: []f32, h: u32, weight: f32) void {
     buckets[idx] += sign * weight;
 }
 
-/// Deterministic FNV-1a signed feature hashing over lowercase word unigrams,
-/// word bigrams, and 4-char subwords. Output is L2-normalized in place.
+const STOPWORDS = [_][]const u8{
+    "about", "after", "all",   "also",   "an",    "and",   "any",   "are",
+    "as",    "at",    "be",    "been",   "before","being", "between","both",
+    "but",   "by",    "can",   "could",  "did",   "do",    "does",  "each",
+    "for",   "from",  "had",   "has",    "have",  "here",  "how",   "if",
+    "in",    "into",  "is",    "it",     "its",   "just",  "like",  "may",
+    "might", "more",  "must",  "no",     "not",   "of",    "on",    "one",
+    "only",  "or",    "other", "our",    "out",   "over",  "same",  "should",
+    "so",    "some",  "such",  "than",   "that",  "the",   "their", "them",
+    "then",  "there", "they",  "this",   "to",    "two",   "under", "up",
+    "use",   "used",  "using", "very",   "was",   "we",    "were",  "what",
+    "when",  "where", "which", "while",  "who",   "why",   "will",  "with",
+    "would", "you",   "your",
+};
+
+fn isStopword(word: []const u8) bool {
+    var lo: usize = 0;
+    var hi: usize = STOPWORDS.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        switch (std.mem.order(u8, word, STOPWORDS[mid])) {
+            .eq => return true,
+            .lt => hi = mid,
+            .gt => lo = mid + 1,
+        }
+    }
+    return false;
+}
+
+inline fn markBitNew(seen: *[512]u8, h: u32) bool {
+    const bit_idx: usize = @intCast((h ^ (h >> 16)) & 4095);
+    const byte_i = bit_idx >> 3;
+    const bit_m: u8 = @as(u8, 1) << @as(u3, @intCast(bit_idx & 7));
+    if ((seen[byte_i] & bit_m) != 0) return false;
+    seen[byte_i] |= bit_m;
+    return true;
+}
+
+/// Deterministic FNV-1a signed feature hashing over deduplicated (binary-TF)
+/// lowercase non-stopword word unigrams and word bigrams using a zero-alloc
+/// 4096-bit seen-bitset. Output is L2-normalized in place.
 /// Returns the number of emitted features (bounded by MAX_TOKENS).
 pub fn hashBriefText(raw_text: []const u8, buckets_out: []f32) u32 {
     if (buckets_out.len == 0 or buckets_out.len > MAX_BUCKETS) return 0;
@@ -58,9 +97,13 @@ pub fn hashBriefText(raw_text: []const u8, buckets_out: []f32) u32 {
 
     const text = if (raw_text.len > MAX_BRIEF_BYTES) raw_text[0..MAX_BRIEF_BYTES] else raw_text;
 
+    var seen: [512]u8 = @splat(0);
     var prev_tok: [MAX_TOKEN_LEN]u8 = undefined;
     var prev_len: usize = 0;
     var cur_tok: [MAX_TOKEN_LEN]u8 = undefined;
+
+    const w_seed = fnv1a32("w:");
+    const b_seed = fnv1a32("b:");
 
     var emitted: u32 = 0;
     var pos: usize = 0;
@@ -70,39 +113,48 @@ pub fn hashBriefText(raw_text: []const u8, buckets_out: []f32) u32 {
         if (pos >= text.len) break;
 
         var tok_len: usize = 0;
+        var raw_tok_len: usize = 0;
+        var first_char: u8 = 0;
+        var all_same: bool = true;
         while (pos < text.len and isTokenChar(text[pos])) : (pos += 1) {
+            const lc = toLowerAscii(text[pos]);
+            if (raw_tok_len == 0) {
+                first_char = lc;
+            } else if (lc != first_char) {
+                all_same = false;
+            }
+            raw_tok_len += 1;
             if (tok_len < MAX_TOKEN_LEN) {
-                cur_tok[tok_len] = toLowerAscii(text[pos]);
+                cur_tok[tok_len] = lc;
                 tok_len += 1;
             }
         }
-        if (tok_len < 2) {
+        // Skip degenerate padding runs (identical-char > 16 or giant tokens > 128).
+        if ((all_same and raw_tok_len > 16) or raw_tok_len > 128 or tok_len < 2) {
             prev_len = 0;
             continue;
         }
 
         const word = cur_tok[0..tok_len];
-        // 1. Word unigram (prefix 'w:')
-        const h_uni = fnv1aUpdate(fnv1a32("w:"), word);
-        accumulateHash(buckets_out, h_uni, 1.0);
-        emitted += 1;
+        if (isStopword(word)) {
+            prev_len = 0;
+            continue;
+        }
 
-        // 2. Word bigram (prefix 'b:')
-        if (prev_len > 0 and emitted < MAX_TOKENS) {
-            var h_bi = fnv1aUpdate(fnv1a32("b:"), prev_tok[0..prev_len]);
-            h_bi = fnv1aUpdate(h_bi, " ");
-            h_bi = fnv1aUpdate(h_bi, word);
-            accumulateHash(buckets_out, h_bi, 0.75);
+        // 1. Deduplicated word unigram (prefix 'w:')
+        const h_uni = fnv1aUpdate(w_seed, word);
+        if (markBitNew(&seen, h_uni)) {
+            accumulateHash(buckets_out, h_uni, 1.0);
             emitted += 1;
         }
 
-        // 3. 4-char subwords (prefix 'c:') for morphology / identifiers (e.g. lifetime, async, mutex)
-        if (tok_len >= 4) {
-            const max_sub: usize = @min(tok_len - 3, 12);
-            for (0..max_sub) |s| {
-                if (emitted >= MAX_TOKENS) break;
-                const h_sub = fnv1aUpdate(fnv1a32("c:"), word[s .. s + 4]);
-                accumulateHash(buckets_out, h_sub, 0.35);
+        // 2. Deduplicated word bigram (prefix 'b:')
+        if (prev_len > 0 and emitted < MAX_TOKENS) {
+            var h_bi = fnv1aUpdate(b_seed, prev_tok[0..prev_len]);
+            h_bi = fnv1aUpdate(h_bi, " ");
+            h_bi = fnv1aUpdate(h_bi, word);
+            if (markBitNew(&seen, h_bi)) {
+                accumulateHash(buckets_out, h_bi, 0.75);
                 emitted += 1;
             }
         }
@@ -184,6 +236,37 @@ test "hashBriefText is deterministic, case-insensitive, and unit L2-normalized" 
     var norm_sq: f64 = 0.0;
     for (b1) |v| norm_sq += @as(f64, v) * @as(f64, v);
     try std.testing.expectApproxEqAbs(1.0, norm_sq, 1e-5);
+}
+
+test "hashBriefText ignores repeated-character, alternating-2-char, and stopword padding" {
+    var a: [256]f32 = undefined;
+    var b: [256]f32 = undefined;
+    const prefix = "Fix bug in app.py ";
+    var padded: [prefix.len + 60000]u8 = undefined;
+    @memcpy(padded[0..prefix.len], prefix);
+    @memset(padded[prefix.len..], 'x');
+    _ = hashBriefText(&padded, &a);
+    _ = hashBriefText("Fix bug in app.py ", &b);
+    try std.testing.expectEqualSlices(f32, &a, &b);
+
+    var ab_pad: [prefix.len + 60000]u8 = undefined;
+    @memcpy(ab_pad[0..prefix.len], prefix);
+    for (prefix.len..ab_pad.len) |idx| ab_pad[idx] = if ((idx & 1) == 0) 'a' else 'b';
+    var a2: [256]f32 = undefined;
+    _ = hashBriefText(&ab_pad, &a2);
+    try std.testing.expectEqualSlices(f32, &a2, &b);
+
+    // Stopwords are sorted for binary search
+    for (1..STOPWORDS.len) |i| {
+        try std.testing.expect(std.mem.order(u8, STOPWORDS[i - 1], STOPWORDS[i]) == .lt);
+    }
+
+    var c: [256]f32 = undefined;
+    var d: [256]f32 = undefined;
+    const nc = hashBriefText("0x00000000 std::slice::from_raw_parts", &c);
+    _ = hashBriefText("", &d);
+    try std.testing.expect(nc >= 5);
+    try std.testing.expect(!std.mem.eql(f32, &c, &d));
 }
 
 test "projectPhi combines structured and quantized text weights with clamping" {

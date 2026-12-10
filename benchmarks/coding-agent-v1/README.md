@@ -1,6 +1,6 @@
-# Open Routing Calibration Suite (`benchmarks/routing/`)
+# Open Routing Calibration Suite (`benchmarks/coding-agent-v1/`)
 
-A compact, deterministic, offline-executable **20-task multi-tier hidden-oracle suite** used by `pi subagent calibrate` (Stage 2 adaptive CAT) and Hugging Face model evaluation.
+A compact, deterministic, offline-executable **20-task multi-tier hidden-oracle suite** used for Stage 2 adaptive CAT calibration and CDEngine pack verification.
 
 ## Tier Matrix
 
@@ -24,6 +24,6 @@ Hidden oracles live completely outside the subagent's working directory and are 
 ## Verification
 
 ```bash
-node benchmarks/routing/verify.mjs --list
-node benchmarks/routing/verify.mjs --self-test
+node benchmarks/coding-agent-v1/verify.mjs --list
+node benchmarks/coding-agent-v1/verify.mjs --self-test
 ```
